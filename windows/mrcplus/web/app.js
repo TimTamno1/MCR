@@ -98,6 +98,7 @@ document.querySelectorAll(".seg[data-key]").forEach((seg) => seg.querySelectorAl
   b.onclick = () => act("set", { key: seg.dataset.key, value: b.dataset.v })));
 document.querySelectorAll("select[data-key]").forEach((sel) => sel.onchange = () => act("set", { key: sel.dataset.key, value: sel.value }));
 $("cam-flip").onchange = (e) => act("set", { key: "cam_flip", value: e.target.checked });
+$("cam-visible").onchange = (e) => act("set", { key: "cam_visible", value: e.target.checked });
 
 function renderCamera() {
   const c = S.camera;
@@ -110,6 +111,7 @@ function renderCamera() {
   const br = document.querySelector("input[data-key=cam_bitrate]");
   if (document.activeElement !== br) { br.value = c.cam_bitrate; setText("v-cam_bitrate", fmt.cam_bitrate(c.cam_bitrate)); }
   if (document.activeElement !== $("cam-flip")) $("cam-flip").checked = c.cam_flip;
+  if (document.activeElement !== $("cam-visible")) $("cam-visible").checked = c.cam_visible;
   $("bg-phone").hidden = c.bg_mode !== "phone";
   $("bg-pc").hidden = c.bg_mode !== "pc";
   $("bg-calib").hidden = !c.calibrating;

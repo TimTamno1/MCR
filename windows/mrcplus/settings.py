@@ -23,6 +23,8 @@ class Settings:
     cam_fps: int = 30                # 30 | 60
     cam_bitrate: float = 16.0        # Mbps
     cam_flip: bool = False
+    cam_lens: str = "1x"             # 1x | 0.5x (ultra wide)
+    cam_visible: bool = True         # off = game only (camera still used for calibration)
     # background removal
     bg_mode: str = "phone"           # phone | pc | off
     phone_quality: str = "Balanced"  # Balanced | Fast

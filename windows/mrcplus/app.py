@@ -50,7 +50,7 @@ class Renderer(threading.Thread):
                 quest, phone = self.core.quest, self.core.phone
                 delay = s.delay_ms / 1000.0
                 game = quest.buffer.get(max(0.0, -delay)) if quest else None
-                cam = phone.buffer.get(max(0.0, delay)) if phone else None
+                cam = phone.buffer.get(max(0.0, delay)) if phone and s.cam_visible else None
                 if cam is not None and cam[1] is None:  # plain video from the phone
                     seg_mask = self.core.segmenter.mask
                     if s.bg_mode == "pc" and seg_mask is not None and not self.core.calibrating:
@@ -59,7 +59,7 @@ class Renderer(threading.Thread):
                     quest.buffer.max_age = max(0.0, -delay) + 0.3
                 if phone:
                     phone.buffer.max_age = max(0.0, delay) + 0.3
-                key = (id(game), id(cam[0]) if cam is not None else None, id(cam[1]) if cam is not None else None, s.cam_zoom, s.cam_x, s.cam_y, s.cam_mirror, s.game_flip, s.out_size)
+                key = (id(game), id(cam[0]) if cam is not None else None, id(cam[1]) if cam is not None else None, s.cam_zoom, s.cam_x, s.cam_y, s.cam_mirror, s.game_flip, s.cam_visible, s.out_size)
                 if key != self._last_key:
                     self._last_key = key
                     img = compositor.fit_cover(compositor.compose(game, cam, s), s.out_wh)
@@ -123,7 +123,7 @@ class Core:
         s = self.settings
         return {"removeOnPhone": s.bg_mode == "phone" and not self.calibrating, "quality": s.phone_quality,
                 "resolution": s.cam_resolution, "fps": int(s.cam_fps), "bitrateMbps": float(s.cam_bitrate),
-                "flip": bool(s.cam_flip)}
+                "flip": bool(s.cam_flip), "lens": s.cam_lens}
 
     def push_phone_settings(self):
         if self.phone:
@@ -156,7 +156,7 @@ class Core:
                          "cam_mirror": s.cam_mirror, "out_size": s.out_size},
             "render": {"fps": round(self.renderer.fps), "error": self.renderer.error},
             "camera": {"cam_resolution": s.cam_resolution, "cam_fps": s.cam_fps, "cam_bitrate": s.cam_bitrate,
-                       "cam_flip": s.cam_flip, "bg_mode": s.bg_mode, "phone_quality": s.phone_quality,
+                       "cam_flip": s.cam_flip, "cam_lens": s.cam_lens, "cam_visible": s.cam_visible, "bg_mode": s.bg_mode, "phone_quality": s.phone_quality,
                        "pc_model": s.pc_model, "pc_device": s.pc_device, "devices": self.devices,
                        "pc_status": self.segmenter.status, "calibrating": self.calibrating,
                        "stream": self.phone_info()},
@@ -180,12 +180,14 @@ class Core:
                 value = int(float(value))
             elif key in ("cam_zoom", "cam_x", "cam_y"):
                 value = float(value)
-            elif key in ("cam_mirror", "cam_flip", "game_flip"):
+            elif key in ("cam_mirror", "cam_flip", "game_flip", "cam_visible"):
                 value = bool(value)
             elif key == "cam_fps":
                 value = 60 if int(value) == 60 else 30
             elif key == "cam_bitrate":
                 value = max(2.0, min(60.0, float(value)))
+            elif key == "cam_lens":
+                value = "0.5x" if value == "0.5x" else "1x"
             elif key == "cam_resolution":
                 value = "1080p" if value == "1080p" else "720p"
             elif key == "bg_mode":
@@ -201,7 +203,7 @@ class Core:
                 raise ValueError(f"unknown setting {key}")
             setattr(s, key, value)
             s.save()
-            if key in ("cam_resolution", "cam_fps", "cam_bitrate", "cam_flip", "bg_mode", "phone_quality"):
+            if key in ("cam_resolution", "cam_fps", "cam_bitrate", "cam_flip", "cam_lens", "bg_mode", "phone_quality"):
                 self.push_phone_settings()
         elif name == "reset_camera":
             s.cam_zoom, s.cam_x, s.cam_y = 1.0, 0.0, 0.0

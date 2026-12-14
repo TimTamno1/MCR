@@ -23,6 +23,8 @@ struct StreamSettings: Equatable {
     var bitrateMbps: Double = 12
     /// Extra 180 degree flip, for upside-down phone mounts.
     var flip = false
+    /// "1x" = main camera, "0.5x" = ultra wide.
+    var lens = "1x"
 }
 
 /// Settings sent by the MRC+ PC app (all fields optional; missing ones are left as they are).
@@ -33,6 +35,7 @@ struct RemoteSettings: Decodable {
     var fps: Int?
     var bitrateMbps: Double?
     var flip: Bool?
+    var lens: String?
 
     func applied(to s: StreamSettings) -> StreamSettings {
         var s = s
@@ -42,6 +45,7 @@ struct RemoteSettings: Decodable {
         if let v = fps, v == 30 || v == 60 { s.fps = v }
         if let v = bitrateMbps { s.bitrateMbps = min(60, max(2, v)) }
         if let v = flip { s.flip = v }
+        if let v = lens, v == "1x" || v == "0.5x" { s.lens = v }
         return s
     }
 }

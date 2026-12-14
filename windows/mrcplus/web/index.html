@@ -73,12 +73,16 @@
       <div class="card">
         <div class="card-h"><h2>Camera stream</h2><span class="muted small" id="stream-info"></span></div>
         <p class="muted small" style="margin-top:0">Sent to the phone app. Changes apply straight away.</p>
+        <div class="opt"><span>Lens</span><div class="seg" data-key="cam_lens"><button data-v="0.5x">0.5× wide</button><button data-v="1x">1×</button></div></div>
+        <p class="hint" style="margin-top:-4px">Changing lens means calibrating again.</p>
         <div class="opt"><span>Resolution</span><div class="seg" data-key="cam_resolution"><button data-v="720p">720p</button><button data-v="1080p">1080p</button></div></div>
         <div class="opt"><span>Frame rate</span><div class="seg" data-key="cam_fps"><button data-v="30">30 fps</button><button data-v="60">60 fps</button></div></div>
         <label class="slider"><span>Bitrate <em id="v-cam_bitrate"></em></span>
           <input type="range" min="4" max="40" step="1" data-key="cam_bitrate"></label>
         <p class="hint">Higher = sharper. USB: 20-30 Mbps. Wi-Fi: 10-15 Mbps.</p>
         <label class="toggle"><input type="checkbox" id="cam-flip"><span></span>Phone is mounted upside down</label>
+        <label class="toggle"><input type="checkbox" id="cam-visible"><span></span>Show me in the output</label>
+        <p class="hint">Turn off for game only: the game keeps the calibrated camera angle, without your video.</p>
       </div>
       <div class="card">
         <div class="card-h"><h2>Background removal</h2><span class="badge" id="bg-badge"></span></div>

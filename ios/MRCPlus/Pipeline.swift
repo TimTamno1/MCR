@@ -101,8 +101,11 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
     }
 
     /// Rotate the sent video to match how the phone is held (0 or 180 degrees).
+    private var outputAngle: CGFloat?
+
     func setOutputAngle(_ angle: CGFloat) {
         sessionQueue.async {
+            self.outputAngle = angle
             if let c = self.videoOutput.connection(with: .video), c.isVideoRotationAngleSupported(angle), c.videoRotationAngle != angle {
                 c.videoRotationAngle = angle
             }
@@ -118,7 +121,7 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         segQueue.async {
             self.segmentation.qualityLevel = s.quality == .fast ? .fast : .balanced
         }
-        if s.resolution != old.resolution || s.fps != old.fps {
+        if s.resolution != old.resolution || s.fps != old.fps || s.lens != old.lens {
             sessionQueue.async { self.configureSession(s) }
         }
     }
@@ -127,14 +130,25 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         session.beginConfiguration()
         defer { session.commitConfiguration() }
 
-        if session.inputs.isEmpty {
-            guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-                  let input = try? AVCaptureDeviceInput(device: device),
-                  session.canAddInput(input) else {
+        let wantType: AVCaptureDevice.DeviceType = s.lens == "0.5x" ? .builtInUltraWideCamera : .builtInWideAngleCamera
+        let current = (session.inputs.first as? AVCaptureDeviceInput)?.device
+        if current?.deviceType != wantType {
+            let device = AVCaptureDevice.default(wantType, for: .video, position: .back)
+                ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+            if let device, device != current, let input = try? AVCaptureDeviceInput(device: device) {
+                for old in session.inputs { session.removeInput(old) }
+                if session.canAddInput(input) { session.addInput(input) }
+                if s.lens == "0.5x" && device.deviceType != .builtInUltraWideCamera {
+                    DispatchQueue.main.async { self.cameraError = "This iPhone has no 0.5x camera." }
+                } else {
+                    DispatchQueue.main.async { self.cameraError = nil }
+                }
+            } else if current == nil {
                 DispatchQueue.main.async { self.cameraError = "Could not open the back camera." }
                 return
             }
-            session.addInput(input)
+        }
+        if session.outputs.isEmpty {
             videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
             videoOutput.alwaysDiscardsLateVideoFrames = true
             videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
@@ -167,6 +181,7 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
 
         if let c = videoOutput.connection(with: .video) {
             if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .off }
+            if let a = outputAngle, c.isVideoRotationAngleSupported(a) { c.videoRotationAngle = a }
         }
         let fov = device.activeFormat.videoFieldOfView
         videoQueue.async { self.hfov = fov }
