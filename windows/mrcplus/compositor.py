@@ -57,6 +57,8 @@ def checkerboard(size):
 def compose(game, cam, settings):
     """game: MRC frame or None. cam: (colour, mask) or None."""
     if game is not None:
+        if getattr(settings, "game_flip", True):  # the headset sends the picture bottom-up
+            game = cv2.flip(game, 0)
         bg, fg, fg_alpha = split_mrc(game)
         size = (bg.shape[1], bg.shape[0])
     else:

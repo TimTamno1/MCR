@@ -55,6 +55,7 @@ function renderMode() {
 $("quest-btn").onclick = () => act(S && S.quest.on ? "quest_disconnect" : "quest_connect");
 $("phone-btn").onclick = () => act(S && S.phone.on ? "phone_disconnect" : "phone_connect", { mode: phoneMode, ip: $("phone-ip").value });
 $("reset-cam").onclick = () => act("reset_camera");
+$("game-flip").onchange = (e) => act("set", { key: "game_flip", value: e.target.checked });
 $("cam-mirror").onchange = (e) => act("set", { key: "cam_mirror", value: e.target.checked });
 $("out-size").onchange = (e) => act("set", { key: "out_size", value: e.target.value });
 
@@ -88,6 +89,7 @@ function renderHome() {
     setText("v-" + r.dataset.key, fmt[r.dataset.key](r.value));
   });
   if (document.activeElement !== $("cam-mirror")) $("cam-mirror").checked = st.cam_mirror;
+  if (document.activeElement !== $("game-flip")) $("game-flip").checked = st.game_flip;
   if (document.activeElement !== $("out-size")) $("out-size").value = st.out_size;
 }
 

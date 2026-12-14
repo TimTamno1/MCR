@@ -59,7 +59,7 @@ class Renderer(threading.Thread):
                     quest.buffer.max_age = max(0.0, -delay) + 0.3
                 if phone:
                     phone.buffer.max_age = max(0.0, delay) + 0.3
-                key = (id(game), id(cam[0]) if cam is not None else None, id(cam[1]) if cam is not None else None, s.cam_zoom, s.cam_x, s.cam_y, s.cam_mirror, s.out_size)
+                key = (id(game), id(cam[0]) if cam is not None else None, id(cam[1]) if cam is not None else None, s.cam_zoom, s.cam_x, s.cam_y, s.cam_mirror, s.game_flip, s.out_size)
                 if key != self._last_key:
                     self._last_key = key
                     img = compositor.fit_cover(compositor.compose(game, cam, s), s.out_wh)
@@ -180,7 +180,7 @@ class Core:
                 value = int(float(value))
             elif key in ("cam_zoom", "cam_x", "cam_y"):
                 value = float(value)
-            elif key in ("cam_mirror", "cam_flip"):
+            elif key in ("cam_mirror", "cam_flip", "game_flip"):
                 value = bool(value)
             elif key == "cam_fps":
                 value = 60 if int(value) == 60 else 30
