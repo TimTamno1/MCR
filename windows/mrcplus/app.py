@@ -59,7 +59,7 @@ class Renderer(threading.Thread):
             now = time.monotonic()
             if now - t0 >= 1:
                 self.fps, frames, t0 = frames / (now - t0), 0, now
-            time.sleep(max(0.0, 1 / 60 - (time.monotonic() - start)))
+            time.sleep(0.002)  # new frames are picked up within ~2 ms
         cv2.destroyAllWindows()
 
 
@@ -223,6 +223,11 @@ class App:
 
 def main():
     os.makedirs(DIR, exist_ok=True)
+    try:  # 1 ms timer resolution so short sleeps/waits are not rounded up to ~15 ms
+        import ctypes
+        ctypes.windll.winmm.timeBeginPeriod(1)
+    except Exception:  # noqa: BLE001
+        pass
     logging.basicConfig(filename=os.path.join(DIR, "log.txt"), level=logging.INFO,
                         format="%(asctime)s %(threadName)s %(levelname)s %(message)s")
     log.info("MRC+ starting")

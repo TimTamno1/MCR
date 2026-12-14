@@ -19,6 +19,7 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
     let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "mrcplus.session")
     private let videoQueue = DispatchQueue(label: "mrcplus.video", qos: .userInteractive)
+    private let segQueue = DispatchQueue(label: "mrcplus.segmentation", qos: .userInitiated)
     private let videoOutput = AVCaptureVideoDataOutput()
 
     private let server = StreamServer(port: Pipeline.port)
@@ -35,6 +36,9 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
     private var framesThisWindow = 0
     private var windowStart = CACurrentMediaTime()
     private var started = false
+    // Segmentation runs on its own queue so it never holds up the camera (videoQueue only)
+    private var segBusy = false
+    private var latestMask: CVPixelBuffer?
 
     override init() {
         super.init()
@@ -93,6 +97,9 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         videoQueue.async {
             self.proc = s
             self.encoder.setBitrate(Int(s.bitrateMbps * 1_000_000))
+            if !s.removeOnPhone { self.latestMask = nil }
+        }
+        segQueue.async {
             self.segmentation.qualityLevel = s.quality == .fast ? .fast : .balanced
         }
         if s.resolution != old.resolution || s.fps != old.fps {
@@ -156,11 +163,19 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         let w = CVPixelBufferGetWidth(pixelBuffer)
         let h = CVPixelBufferGetHeight(pixelBuffer)
 
-        var mask: CVPixelBuffer?
-        if s.removeOnPhone {
-            try? sequenceHandler.perform([segmentation], on: pixelBuffer, orientation: .up)
-            mask = segmentation.results?.first?.pixelBuffer
+        // Start a new cut-out when the previous one is done; every frame uses the latest finished mask.
+        if s.removeOnPhone && !segBusy {
+            segBusy = true
+            segQueue.async {
+                try? self.sequenceHandler.perform([self.segmentation], on: pixelBuffer, orientation: .up)
+                let mask = self.segmentation.results?.first?.pixelBuffer
+                self.videoQueue.async {
+                    if self.proc.removeOnPhone { self.latestMask = mask }
+                    self.segBusy = false
+                }
+            }
         }
+        let mask = s.removeOnPhone ? latestMask : nil
 
         let outWidth = s.removeOnPhone ? w * 2 : w
         let info = "{\"width\":\(outWidth),\"height\":\(h),\"packed\":\(s.removeOnPhone),\"fps\":\(s.fps),\"codec\":\"h264\"}"
