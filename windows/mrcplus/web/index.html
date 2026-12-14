@@ -67,6 +67,35 @@
         <p class="hint">After calibrating, leave zoom and move at their defaults.</p>
       </div>
     </div>
+
+    <div class="grid2" style="margin-top:18px">
+      <div class="card">
+        <div class="card-h"><h2>Camera stream</h2><span class="muted small" id="stream-info"></span></div>
+        <p class="muted small" style="margin-top:0">Sent to the phone app. Changes apply straight away.</p>
+        <div class="opt"><span>Resolution</span><div class="seg" data-key="cam_resolution"><button data-v="720p">720p</button><button data-v="1080p">1080p</button></div></div>
+        <div class="opt"><span>Frame rate</span><div class="seg" data-key="cam_fps"><button data-v="30">30 fps</button><button data-v="60">60 fps</button></div></div>
+        <label class="slider"><span>Bitrate <em id="v-cam_bitrate"></em></span>
+          <input type="range" min="4" max="40" step="1" data-key="cam_bitrate"></label>
+        <p class="hint">Higher = sharper. USB: 20-30 Mbps. Wi-Fi: 10-15 Mbps.</p>
+        <label class="toggle"><input type="checkbox" id="cam-flip"><span></span>Phone is mounted upside down</label>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Background removal</h2><span class="badge" id="bg-badge"></span></div>
+        <div class="opt"><span>Done on</span><div class="seg" data-key="bg_mode"><button data-v="phone">Phone</button><button data-v="pc">This PC</button><button data-v="off">Off</button></div></div>
+        <div id="bg-phone">
+          <div class="opt"><span>Quality</span><div class="seg" data-key="phone_quality"><button data-v="Balanced">Balanced</button><button data-v="Fast">Fast</button></div></div>
+          <p class="hint">Uses the iPhone's built-in person cut-out. No load on this PC.</p>
+        </div>
+        <div id="bg-pc">
+          <label class="field">Model
+            <select class="input" data-key="pc_model"><option value="rvm">Full body (best)</option><option value="selfie">Fast (head and shoulders)</option></select></label>
+          <label class="field" style="margin-top:10px">Run on
+            <select class="input" data-key="pc_device" id="pc-device"></select></label>
+          <p class="status" id="pc-status"></p>
+        </div>
+        <p class="hint" id="bg-calib" hidden>Paused while calibrating.</p>
+      </div>
+    </div>
   </section>
 
   <!-- ================= SETUP ================= -->

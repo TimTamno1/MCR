@@ -8,66 +8,37 @@ struct ContentView: View {
     private let refresh = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        HStack(spacing: 0) {
+        ZStack(alignment: .topLeading) {
             CameraPreview(session: pipeline.session) { angle in
                 pipeline.setOutputAngle(angle)
             }
             .background(Color.black)
+            .ignoresSafeArea()
 
-            Form {
-                Section {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(pipeline.clientConnected ? Color.green : Color.orange)
-                            .frame(width: 10, height: 10)
-                        Text(pipeline.clientConnected ? "Streaming to PC (\(pipeline.clientDescription))" : "Waiting for the MRC+ PC app")
-                    }
-                    if pipeline.clientConnected {
-                        Text("\(pipeline.sentFps) fps").foregroundStyle(.secondary)
-                    }
-                    Text("USB: plug the phone into the PC, it connects on its own.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Text("Wi-Fi: \(wifi)   port \(String(Pipeline.port))")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    if let error = pipeline.cameraError {
-                        Text(error).foregroundStyle(.red)
-                    }
-                } header: {
-                    Text("MRC+")
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(pipeline.clientConnected ? Color.green : Color.orange)
+                        .frame(width: 10, height: 10)
+                    Text(pipeline.clientConnected ? "Connected to PC (\(pipeline.clientDescription))" : "Waiting for the MRC+ PC app")
+                        .font(.headline)
                 }
-
-                Section("Background removal") {
-                    Picker("Done on", selection: $pipeline.settings.removeOnPhone) {
-                        Text("Phone").tag(true)
-                        Text("PC").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    if pipeline.settings.removeOnPhone {
-                        Picker("Quality", selection: $pipeline.settings.quality) {
-                            ForEach(MaskQuality.allCases) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                    }
+                if pipeline.clientConnected {
+                    Text("\(pipeline.sentFps) fps  ·  \(pipeline.settings.resolution.rawValue) \(pipeline.settings.fps)  ·  cut-out: \(pipeline.settings.removeOnPhone ? "phone" : "off")")
+                        .font(.subheadline.monospacedDigit())
+                } else {
+                    Text("USB: plug into the PC.  Wi-Fi: \(wifi)")
+                        .font(.subheadline)
                 }
-
-                Section("Video") {
-                    Picker("Resolution", selection: $pipeline.settings.resolution) {
-                        ForEach(Resolution.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    Picker("Frame rate", selection: $pipeline.settings.fps) {
-                        Text("30 fps").tag(30)
-                        Text("60 fps").tag(60)
-                    }
-                    .pickerStyle(.segmented)
-                    VStack(alignment: .leading) {
-                        Text("Bitrate: \(Int(pipeline.settings.bitrateMbps)) Mbps")
-                        Slider(value: $pipeline.settings.bitrateMbps, in: 4...40, step: 1)
-                    }
-                    Toggle("Flip upside down", isOn: $pipeline.settings.flip)
+                if let error = pipeline.cameraError {
+                    Text(error).font(.subheadline).foregroundStyle(.red)
                 }
+                Text("Settings are changed in the MRC+ app on your PC.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            .frame(width: 380)
+            .padding(12)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .padding(16)
         }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
@@ -78,7 +49,6 @@ struct ContentView: View {
         }
     }
 }
-
 struct CameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
     let onAngle: (CGFloat) -> Void

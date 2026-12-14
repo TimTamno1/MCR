@@ -58,7 +58,7 @@ $("reset-cam").onclick = () => act("reset_camera");
 $("cam-mirror").onchange = (e) => act("set", { key: "cam_mirror", value: e.target.checked });
 $("out-size").onchange = (e) => act("set", { key: "out_size", value: e.target.value });
 
-const fmt = { delay_ms: (v) => `${v > 0 ? "+" : ""}${v} ms`, cam_zoom: (v) => `${(+v).toFixed(2)}×`,
+const fmt = { cam_bitrate: (v) => `${v} Mbps`, delay_ms: (v) => `${v > 0 ? "+" : ""}${v} ms`, cam_zoom: (v) => `${(+v).toFixed(2)}×`,
               cam_x: (v) => `${(+v * 100).toFixed(1)}%`, cam_y: (v) => `${(+v * 100).toFixed(1)}%` };
 document.querySelectorAll("input[type=range][data-key]").forEach((r) => {
   let timer = null;
@@ -82,13 +82,43 @@ function renderHome() {
   }
   setText("render-fps", S.render.error ? "Error: " + S.render.error : `${S.render.fps} fps`);
   document.querySelectorAll("input[type=range][data-key]").forEach((r) => {
-    if (document.activeElement === r) return;
+    if (document.activeElement === r || !(r.dataset.key in st)) return;
     const v = st[r.dataset.key];
     if (String(r.value) !== String(v)) r.value = v;
     setText("v-" + r.dataset.key, fmt[r.dataset.key](r.value));
   });
   if (document.activeElement !== $("cam-mirror")) $("cam-mirror").checked = st.cam_mirror;
   if (document.activeElement !== $("out-size")) $("out-size").value = st.out_size;
+}
+
+// ---------- camera stream + background removal ----------
+document.querySelectorAll(".seg[data-key]").forEach((seg) => seg.querySelectorAll("button").forEach((b) =>
+  b.onclick = () => act("set", { key: seg.dataset.key, value: b.dataset.v })));
+document.querySelectorAll("select[data-key]").forEach((sel) => sel.onchange = () => act("set", { key: sel.dataset.key, value: sel.value }));
+$("cam-flip").onchange = (e) => act("set", { key: "cam_flip", value: e.target.checked });
+
+function renderCamera() {
+  const c = S.camera;
+  document.querySelectorAll(".seg[data-key]").forEach((seg) => seg.querySelectorAll("button").forEach((b) =>
+    b.classList.toggle("on", String(c[seg.dataset.key]) === b.dataset.v)));
+  const dev = $("pc-device");
+  const opts = Object.entries(c.devices).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+  if (dev.dataset.opts !== opts) { dev.innerHTML = opts; dev.dataset.opts = opts; }
+  document.querySelectorAll("select[data-key]").forEach((sel) => { if (document.activeElement !== sel) sel.value = c[sel.dataset.key]; });
+  const br = document.querySelector("input[data-key=cam_bitrate]");
+  if (document.activeElement !== br) { br.value = c.cam_bitrate; setText("v-cam_bitrate", fmt.cam_bitrate(c.cam_bitrate)); }
+  if (document.activeElement !== $("cam-flip")) $("cam-flip").checked = c.cam_flip;
+  $("bg-phone").hidden = c.bg_mode !== "phone";
+  $("bg-pc").hidden = c.bg_mode !== "pc";
+  $("bg-calib").hidden = !c.calibrating;
+  const badge = $("bg-badge");
+  badge.className = "badge " + (c.calibrating ? "mid" : c.bg_mode === "off" ? "" : "on");
+  setText("bg-badge", c.calibrating ? "Paused" : { phone: "Phone", pc: "PC", off: "Off" }[c.bg_mode]);
+  setText("pc-status", c.pc_status);
+  $("pc-status").className = "status " + (c.pc_status.startsWith("Running") ? "ok"
+    : (c.pc_status.startsWith("Can") || c.pc_status.startsWith("Error")) ? "bad" : "mid");
+  const st = c.stream || {};
+  setText("stream-info", st.width ? `phone sending ${st.packed ? st.width / 2 : st.width}x${st.height} @ ${st.fps}` : "");
 }
 
 // ---------- setup ----------
@@ -198,7 +228,7 @@ async function poll() {
   try {
     const r = await fetch("/api/state");
     S = await r.json();
-    renderHome(); renderSetup(); renderCalib();
+    renderHome(); renderCamera(); renderSetup(); renderCalib();
     dot("dot-quest", rxState(S.quest)); dot("dot-phone", rxState(S.phone));
   } catch (e) { /* app closed */ }
   setTimeout(poll, 250);

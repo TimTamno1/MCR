@@ -2,6 +2,7 @@
 import json
 import socket
 import struct
+import threading
 import time
 
 import av
@@ -14,11 +15,25 @@ HEADER = struct.Struct("<4sBBBBQI")  # magic, version, type, flags, reserved, ti
 
 
 class PhoneReceiver(Receiver):
-    def __init__(self, mode, ip):
+    def __init__(self, mode, ip, settings_fn=None):
         super().__init__("Phone")
         self.mode = mode
         self.ip = ip
         self.info = {}
+        self.settings_fn = settings_fn  # -> dict of settings for the phone app
+        self._send_lock = threading.Lock()
+
+    def send_settings(self, settings):
+        """Tell the phone app which resolution/fps/bitrate/cut-out to use."""
+        sock = self._sock
+        if sock is None or not self.connected:
+            return
+        data = json.dumps(settings).encode("utf-8")
+        try:
+            with self._send_lock:
+                sock.sendall(b"S" + struct.pack("<I", len(data)) + data)
+        except OSError:
+            pass
 
     def _connect(self):
         if self.mode == "usb":
@@ -37,6 +52,8 @@ class PhoneReceiver(Receiver):
         self.connected = True
         self.status = f"Connected over {how}, waiting for video"
         log.info("phone connected over %s", how)
+        if self.settings_fn:
+            self.send_settings(self.settings_fn())
 
         codec = av.CodecContext.create("h264", "r")
         buf = bytearray()
@@ -49,7 +66,8 @@ class PhoneReceiver(Receiver):
                 if time.monotonic() - last_video > 10:
                     raise ConnectionError("no video from the phone. Close and reopen the MRC+ app on the iPhone") from None
                 self.status = f"Connected over {how}, no video yet (asking the phone again...)"
-                sock.sendall(b"K")
+                with self._send_lock:
+                    sock.sendall(b"K")
                 continue
             if not data:
                 raise ConnectionError("the phone closed the connection (app in background?)")
@@ -72,7 +90,8 @@ class PhoneReceiver(Receiver):
                         frames = codec.decode(av.Packet(payload))
                     except av.error.FFmpegError as e:
                         log.debug("phone decode: %s", e)
-                        sock.sendall(b"K")
+                        with self._send_lock:
+                            sock.sendall(b"K")
                         continue
                     for frame in frames:
                         img = frame.to_ndarray(format="bgr24")

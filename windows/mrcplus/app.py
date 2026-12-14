@@ -19,6 +19,7 @@ from .calib_session import CalibrationSession
 from .headset import HeadsetManager
 from .phone import PhoneReceiver
 from .quest import QuestReceiver
+from .segment import Segmenter, available_devices
 from .settings import DIR, Settings
 
 OUTPUT_WINDOW = "MRC+ Output"
@@ -50,11 +51,15 @@ class Renderer(threading.Thread):
                 delay = s.delay_ms / 1000.0
                 game = quest.buffer.get(max(0.0, -delay)) if quest else None
                 cam = phone.buffer.get(max(0.0, delay)) if phone else None
+                if cam is not None and cam[1] is None:  # plain video from the phone
+                    seg_mask = self.core.segmenter.mask
+                    if s.bg_mode == "pc" and seg_mask is not None and not self.core.calibrating:
+                        cam = (cam[0], seg_mask)
                 if quest:
                     quest.buffer.max_age = max(0.0, -delay) + 0.3
                 if phone:
                     phone.buffer.max_age = max(0.0, delay) + 0.3
-                key = (id(game), id(cam), s.cam_zoom, s.cam_x, s.cam_y, s.cam_mirror, s.out_size)
+                key = (id(game), id(cam[0]) if cam is not None else None, id(cam[1]) if cam is not None else None, s.cam_zoom, s.cam_x, s.cam_y, s.cam_mirror, s.out_size)
                 if key != self._last_key:
                     self._last_key = key
                     img = compositor.fit_cover(compositor.compose(game, cam, s), s.out_wh)
@@ -79,7 +84,11 @@ class Core:
         self.settings = Settings.load()
         self.quest = None
         self.phone = None
+        self.calibrating = False
+        self.devices = available_devices()
         self.headset = HeadsetManager(self.settings)
+        self.segmenter = Segmenter(self)
+        self.segmenter.start()
         self.calib = CalibrationSession(self)
         self.renderer = Renderer(self)
         self.renderer.start()
@@ -102,13 +111,29 @@ class Core:
         self.disconnect_phone()
         self.settings.phone_mode, self.settings.phone_ip = mode, ip.strip()
         self.settings.save()
-        self.phone = PhoneReceiver(mode, self.settings.phone_ip)
+        self.phone = PhoneReceiver(mode, self.settings.phone_ip, self.phone_settings)
         self.phone.start()
 
     def disconnect_phone(self):
         if self.phone:
             self.phone.stop()
             self.phone = None
+
+    def phone_settings(self):
+        s = self.settings
+        return {"removeOnPhone": s.bg_mode == "phone" and not self.calibrating, "quality": s.phone_quality,
+                "resolution": s.cam_resolution, "fps": int(s.cam_fps), "bitrateMbps": float(s.cam_bitrate),
+                "flip": bool(s.cam_flip)}
+
+    def push_phone_settings(self):
+        if self.phone:
+            self.phone.send_settings(self.phone_settings())
+
+    def set_calibrating(self, on):
+        """Background removal (phone and PC) is paused while calibrating."""
+        if self.calibrating != on:
+            self.calibrating = on
+            self.push_phone_settings()
 
     def camera_frame(self):
         cam = self.phone.buffer.get(0) if self.phone else None
@@ -130,6 +155,11 @@ class Core:
                          "delay_ms": s.delay_ms, "cam_zoom": s.cam_zoom, "cam_x": s.cam_x, "cam_y": s.cam_y,
                          "cam_mirror": s.cam_mirror, "out_size": s.out_size},
             "render": {"fps": round(self.renderer.fps), "error": self.renderer.error},
+            "camera": {"cam_resolution": s.cam_resolution, "cam_fps": s.cam_fps, "cam_bitrate": s.cam_bitrate,
+                       "cam_flip": s.cam_flip, "bg_mode": s.bg_mode, "phone_quality": s.phone_quality,
+                       "pc_model": s.pc_model, "pc_device": s.pc_device, "devices": self.devices,
+                       "pc_status": self.segmenter.status, "calibrating": self.calibrating,
+                       "stream": self.phone_info()},
             "headset": dict(self.headset.state(), connected=self.headset.target_serial() is not None),
             "calib": self.calib.state(),
         }
@@ -150,12 +180,29 @@ class Core:
                 value = int(float(value))
             elif key in ("cam_zoom", "cam_x", "cam_y"):
                 value = float(value)
-            elif key == "cam_mirror":
+            elif key in ("cam_mirror", "cam_flip"):
                 value = bool(value)
+            elif key == "cam_fps":
+                value = 60 if int(value) == 60 else 30
+            elif key == "cam_bitrate":
+                value = max(2.0, min(60.0, float(value)))
+            elif key == "cam_resolution":
+                value = "1080p" if value == "1080p" else "720p"
+            elif key == "bg_mode":
+                value = value if value in ("phone", "pc", "off") else "phone"
+            elif key == "phone_quality":
+                value = "Fast" if value == "Fast" else "Balanced"
+            elif key == "pc_model":
+                value = "selfie" if value == "selfie" else "rvm"
+            elif key == "pc_device":
+                if value not in self.devices:
+                    raise ValueError("that device isn't available on this PC")
             elif key != "out_size":
                 raise ValueError(f"unknown setting {key}")
             setattr(s, key, value)
             s.save()
+            if key in ("cam_resolution", "cam_fps", "cam_bitrate", "cam_flip", "bg_mode", "phone_quality"):
+                self.push_phone_settings()
         elif name == "reset_camera":
             s.cam_zoom, s.cam_x, s.cam_y = 1.0, 0.0, 0.0
             s.save()

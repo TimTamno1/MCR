@@ -7,10 +7,12 @@ import Network
 /// Wire format (little-endian), see docs/protocol.md:
 ///   "MRCP" | version u8 (=1) | type u8 | flags u8 | reserved u8 | timestamp_us u64 | length u32 | payload
 ///   type 1 = stream info (JSON), type 2 = H.264 Annex-B access unit (flags bit0 = keyframe)
-/// PC -> phone: a single byte "K" asks for a keyframe.
+/// PC -> phone: "K" = send a keyframe; "S" + u32 length + JSON = new stream settings.
 final class StreamServer {
     var onClientChange: ((Bool, String) -> Void)?
     var onKeyframeRequest: (() -> Void)?
+    var onSettings: ((Data) -> Void)?
+    private var inbox = Data()
 
     private let port: UInt16
     private let queue = DispatchQueue(label: "mrcplus.net", qos: .userInteractive)
@@ -61,6 +63,7 @@ final class StreamServer {
     private func accept(_ c: NWConnection) {
         connection?.cancel()
         connection = c
+        inbox = Data()
         pendingBytes = 0
         waitingForKeyframe = false
 
@@ -93,12 +96,35 @@ final class StreamServer {
     private func receive(on c: NWConnection) {
         c.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, isComplete, error in
             guard let self else { return }
-            if let data, data.contains(0x4B) { self.onKeyframeRequest?() }
+            if let data, self.connection === c {
+                self.inbox.append(data)
+                self.parseInbox()
+            }
             if isComplete || error != nil {
                 c.cancel()
                 return
             }
             self.receive(on: c)
+        }
+    }
+
+    private func parseInbox() {
+        while let first = inbox.first {
+            if first == 0x4B {  // "K"
+                inbox.removeFirst()
+                onKeyframeRequest?()
+            } else if first == 0x53 {  // "S" + length + JSON
+                guard inbox.count >= 5 else { return }
+                let b = [UInt8](inbox.prefix(5))
+                let length = Int(b[1]) | Int(b[2]) << 8 | Int(b[3]) << 16 | Int(b[4]) << 24
+                guard length < 65536 else { inbox.removeAll(); return }
+                guard inbox.count >= 5 + length else { return }
+                let json = inbox.subdata(in: inbox.startIndex + 5 ..< inbox.startIndex + 5 + length)
+                inbox.removeFirst(5 + length)
+                onSettings?(json)
+            } else {
+                inbox.removeFirst()
+            }
         }
     }
 

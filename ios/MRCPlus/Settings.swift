@@ -24,3 +24,24 @@ struct StreamSettings: Equatable {
     /// Extra 180 degree flip, for upside-down phone mounts.
     var flip = false
 }
+
+/// Settings sent by the MRC+ PC app (all fields optional; missing ones are left as they are).
+struct RemoteSettings: Decodable {
+    var removeOnPhone: Bool?
+    var quality: String?
+    var resolution: String?
+    var fps: Int?
+    var bitrateMbps: Double?
+    var flip: Bool?
+
+    func applied(to s: StreamSettings) -> StreamSettings {
+        var s = s
+        if let v = removeOnPhone { s.removeOnPhone = v }
+        if let v = quality, let q = MaskQuality(rawValue: v) { s.quality = q }
+        if let v = resolution, let r = Resolution(rawValue: v) { s.resolution = r }
+        if let v = fps, v == 30 || v == 60 { s.fps = v }
+        if let v = bitrateMbps { s.bitrateMbps = min(60, max(2, v)) }
+        if let v = flip { s.flip = v }
+        return s
+    }
+}

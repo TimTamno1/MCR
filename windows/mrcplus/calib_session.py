@@ -44,6 +44,7 @@ class CalibrationSession:
             self._reset()
             self.active = True
         self.core.disconnect_quest()  # the game and the calibration app can't both run
+        self.core.set_calibrating(True)  # no background removal while calibrating
         hs = self.core.headset
         steps = []
         try:
@@ -65,6 +66,7 @@ class CalibrationSession:
     def stop(self):
         with self.lock:
             self.active = False
+        self.core.set_calibrating(False)
         if self.client:
             self.client.stop()
             self.client = None
@@ -108,6 +110,7 @@ class CalibrationSession:
             self.core.headset.keep_awake(False)
         except Exception:  # noqa: BLE001
             pass
+        self.core.set_calibrating(False)  # background removal back on
         s = self.core.settings  # a calibrated camera lines up 1:1, so drop manual adjustments
         s.cam_zoom, s.cam_x, s.cam_y, s.cam_mirror = 1.0, 0.0, 0.0, False
         s.save()

@@ -67,6 +67,14 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         server.onKeyframeRequest = { [weak self] in
             self?.videoQueue.async { self?.encoder.requestKeyframe() }
         }
+        server.onSettings = { [weak self] data in
+            guard let remote = try? JSONDecoder().decode(RemoteSettings.self, from: data) else { return }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let updated = remote.applied(to: self.settings)
+                if updated != self.settings { self.settings = updated }
+            }
+        }
         // Coming back from an interruption (Trust prompt, Control Centre, lock screen): fresh encoder + camera.
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
             guard let self, self.started else { return }

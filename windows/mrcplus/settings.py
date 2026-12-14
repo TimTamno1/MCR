@@ -17,6 +17,16 @@ class Settings:
     cam_y: float = 0.0  # offset, fraction of the frame height
     cam_mirror: bool = False
     out_size: str = "1920x1080"
+    # camera stream (sent to the phone)
+    cam_resolution: str = "720p"     # 720p | 1080p
+    cam_fps: int = 30                # 30 | 60
+    cam_bitrate: float = 16.0        # Mbps
+    cam_flip: bool = False
+    # background removal
+    bg_mode: str = "phone"           # phone | pc | off
+    phone_quality: str = "Balanced"  # Balanced | Fast
+    pc_model: str = "rvm"            # rvm | selfie
+    pc_device: str = "openvino:CPU"  # engine:device
 
     def save(self):
         os.makedirs(DIR, exist_ok=True)
