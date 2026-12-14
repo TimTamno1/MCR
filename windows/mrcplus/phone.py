@@ -1,0 +1,77 @@
+"""Receives the MRC+ phone app's camera stream (docs/protocol.md)."""
+import json
+import socket
+import struct
+
+import av
+
+from . import usbmux
+from .common import Receiver, log
+
+PORT = 28740
+HEADER = struct.Struct("<4sBBBBQI")  # magic, version, type, flags, reserved, timestamp_us, length
+
+
+class PhoneReceiver(Receiver):
+    def __init__(self, mode, ip):
+        super().__init__("Phone")
+        self.mode = mode
+        self.ip = ip
+        self.info = {}
+
+    def _connect(self):
+        if self.mode == "usb":
+            self.status = "Looking for the iPhone on USB..."
+            return usbmux.connect(PORT), "USB"
+        if not self.ip:
+            raise ConnectionError("enter the phone's Wi-Fi IP (shown in the MRC+ app)")
+        self.status = f"Connecting to {self.ip}..."
+        return socket.create_connection((self.ip, PORT), timeout=4), "Wi-Fi"
+
+    def session(self):
+        sock, how = self._connect()
+        self._sock = sock
+        sock.settimeout(10)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.connected = True
+        self.status = f"Connected over {how}, waiting for video"
+        log.info("phone connected over %s", how)
+
+        codec = av.CodecContext.create("h264", "r")
+        buf = bytearray()
+        while not self.stopped:
+            data = sock.recv(1 << 20)
+            if not data:
+                raise ConnectionError("the phone closed the connection (app in background?)")
+            buf += data
+            while len(buf) >= HEADER.size:
+                magic, _ver, ptype, flags, _res, _ts, length = HEADER.unpack_from(buf, 0)
+                if magic != b"MRCP":
+                    raise ValueError("unexpected data from the phone")
+                if len(buf) < HEADER.size + length:
+                    break
+                payload = bytes(buf[HEADER.size:HEADER.size + length])
+                del buf[:HEADER.size + length]
+                if ptype == 1:
+                    self.info = json.loads(payload.decode("utf-8"))
+                    codec = av.CodecContext.create("h264", "r")
+                    log.info("phone stream info %s", self.info)
+                elif ptype == 2:
+                    try:
+                        frames = codec.decode(av.Packet(payload))
+                    except av.error.FFmpegError as e:
+                        log.debug("phone decode: %s", e)
+                        sock.sendall(b"K")
+                        continue
+                    for frame in frames:
+                        img = frame.to_ndarray(format="bgr24")
+                        if self.info.get("packed"):
+                            half = img.shape[1] // 2
+                            item = (img[:, :half], img[:, half:half * 2, 1])
+                        else:
+                            item = (img, None)
+                        self.buffer.push(item)
+                        self.fps.tick()
+                        where = "phone" if self.info.get("packed") else "off"
+                        self.status = (f"Receiving over {how}  {item[0].shape[1]}x{item[0].shape[0]}  "
+                                       f"{self.fps.value:.0f} fps  (cut-out: {where})")

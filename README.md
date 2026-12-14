@@ -3,7 +3,7 @@
 Mixed reality capture for Quest, with a phone as the camera.
 
 - **`ios/`**: the MRC+ iPhone app. It streams the camera to the PC over a USB cable or Wi-Fi, and can do the person cut-out on the phone.
-- **`windows/`** (coming next): the MRC+ PC app. It connects to the game's MRC stream and to the phone, composites the shot, and adds a camera delay and the calibration.
+- **`windows/`**: the MRC+ PC app. It connects to the game's MRC stream and to the phone, composites the shot and adds a camera delay. Run `windows\MRC+.bat` (needs Python 3). Built-in calibration comes later.
 - **`docs/protocol.md`**: the phone → PC stream format.
 
 ## Building the iPhone app (no Mac needed)
