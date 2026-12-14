@@ -18,7 +18,7 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_TEAM_ID: 36WN9JJ2F5
       BUILD_NUMBER: ${{ github.run_number }}
 
     steps:
@@ -53,7 +53,7 @@ jobs:
         id: asc
         run: |
           missing=""
-          for v in ASC_ISSUER_ID ASC_KEY_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+          for v in ASC_ISSUER_ID ASC_KEY_ID ASC_KEY_P8; do
             [ -z "${!v}" ] && missing="$missing $v"
           done
           if [ -n "$missing" ]; then

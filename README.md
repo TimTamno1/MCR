@@ -17,8 +17,7 @@ Repository secrets (Settings → Secrets and variables → Actions):
 | `ASC_ISSUER_ID` | App Store Connect → Users and Access → Integrations → Keys: Issuer ID |
 | `ASC_KEY_ID` | that key's Key ID |
 | `ASC_KEY_P8` | contents of the `AuthKey_XXXX.p8` file (paste the text, or base64 of it) |
-| `APPLE_TEAM_ID` | developer.apple.com → Membership: Team ID (10 characters) |
 
-The API key needs the **Admin** role, so the build can create signing certificates and profiles by itself.
+The Team ID (36WN9JJ2F5) is set in the workflow file. The API key needs the **Admin** role, so the build can create signing certificates and profiles by itself.
 
 One-time setup in App Store Connect: create the app (**Apps → + → New App**) with bundle ID **`com.mrc.plus`**. If that bundle ID isn't in the list yet, register it first at developer.apple.com → Identifiers → +.
