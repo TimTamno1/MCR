@@ -8,7 +8,7 @@ PATH = os.path.join(DIR, "settings.json")
 
 @dataclass
 class Settings:
-    quest_ip: str = "192.168.0.46"
+    quest_ip: str = ""  # found by Headset setup
     phone_mode: str = "usb"  # "usb" or "wifi"
     phone_ip: str = ""
     delay_ms: int = 0  # > 0 delays the camera, < 0 delays the game

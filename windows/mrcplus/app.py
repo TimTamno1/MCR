@@ -100,6 +100,8 @@ class Core:
     def connect_quest(self):
         self.disconnect_quest()
         ip = self.headset.ip or self.settings.quest_ip
+        if not ip:
+            raise ValueError("Headset not found yet. Do Headset setup first.")
         self.settings.quest_ip = ip
         self.settings.save()
         self.quest = QuestReceiver(ip, audio=self.audio, delay_fn=lambda: self.settings.delay_ms)
