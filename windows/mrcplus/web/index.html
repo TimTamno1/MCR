@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MRC+</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand"><span class="logo">MRC<b>+</b></span><span class="tag">mixed reality capture</span></div>
+  <nav>
+    <button class="nav active" data-page="home"><span class="ico">◉</span>Home</button>
+    <button class="nav" data-page="setup"><span class="ico">⌁</span>Headset setup</button>
+    <button class="nav" data-page="calib"><span class="ico">◎</span>Calibrate</button>
+  </nav>
+  <div class="side-status">
+    <div class="pill"><i id="dot-headset"></i>Headset</div>
+    <div class="pill"><i id="dot-quest"></i>Game stream</div>
+    <div class="pill"><i id="dot-phone"></i>Phone camera</div>
+  </div>
+</aside>
+
+<main>
+  <!-- ================= HOME ================= -->
+  <section id="page-home" class="page active">
+    <header><h1>Home</h1><p>Connect the game and your phone, then add the <b>MRC+ Output</b> window to OBS.</p></header>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-h"><h2>Game</h2><span class="badge" id="quest-badge">Off</span></div>
+        <p class="muted">Beat Saber's mixed reality stream from the headset at <b id="quest-ip">-</b>.</p>
+        <p class="status" id="quest-status">Not connected</p>
+        <div class="row"><button class="btn primary" id="quest-btn">Connect</button></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Phone camera</h2><span class="badge" id="phone-badge">Off</span></div>
+        <div class="seg" id="phone-mode">
+          <button data-v="usb">USB cable</button><button data-v="wifi">Wi-Fi</button>
+        </div>
+        <input id="phone-ip" class="input" placeholder="Phone IP (shown in the MRC+ app)">
+        <p class="status" id="phone-status">Not connected</p>
+        <div class="row"><button class="btn primary" id="phone-btn">Connect</button></div>
+      </div>
+    </div>
+
+    <div class="grid-main">
+      <div class="card">
+        <div class="card-h"><h2>Preview</h2><span class="muted small" id="render-fps"></span></div>
+        <div class="video"><img id="preview" alt=""></div>
+        <p class="muted small">In OBS: <b>Sources → + → Window Capture</b> → window <b>"[python] MRC+ Output"</b>. Make that window big for full quality.</p>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Camera</h2><button class="btn ghost small" id="reset-cam">Reset</button></div>
+        <label class="slider"><span>Delay <em id="v-delay_ms"></em></span>
+          <input type="range" min="-500" max="1000" step="10" data-key="delay_ms"></label>
+        <p class="hint">Positive delays the camera, negative delays the game.</p>
+        <label class="slider"><span>Zoom <em id="v-cam_zoom"></em></span>
+          <input type="range" min="0.5" max="2.5" step="0.01" data-key="cam_zoom"></label>
+        <label class="slider"><span>Move left / right <em id="v-cam_x"></em></span>
+          <input type="range" min="-0.5" max="0.5" step="0.005" data-key="cam_x"></label>
+        <label class="slider"><span>Move up / down <em id="v-cam_y"></em></span>
+          <input type="range" min="-0.5" max="0.5" step="0.005" data-key="cam_y"></label>
+        <label class="toggle"><input type="checkbox" id="cam-mirror"><span></span>Mirror camera</label>
+        <div class="sep"></div>
+        <label class="field">Output size
+          <select id="out-size" class="input"><option>1920x1080</option><option>1280x720</option><option>2560x1440</option></select></label>
+        <p class="hint">After calibrating, leave zoom and move at their defaults.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SETUP ================= -->
+  <section id="page-setup" class="page">
+    <header><h1>Headset setup</h1><p>One time per headset. MRC+ gets it ready for mixed reality.</p></header>
+    <ol class="stepper" id="stepper">
+      <li data-step="dev"><div class="num">1</div><div class="body">
+        <h3>Turn on Developer Mode</h3>
+        <p>On your phone open the <b>Meta Horizon</b> app → <b>Devices</b> → your headset → <b>Headset settings</b> → <b>Developer Mode</b> → on. (It needs a free developer account at developers.meta.com.) Then restart the headset.</p>
+      </div></li>
+      <li data-step="plug"><div class="num">2</div><div class="body">
+        <h3>Plug the headset into this PC</h3>
+        <p>Use a USB cable and keep the headset switched on.</p>
+        <p class="waiting" id="plug-wait"><span class="spinner"></span>Looking for headsets…</p>
+      </div></li>
+      <li data-step="pick"><div class="num">3</div><div class="body">
+        <h3>Choose your headset</h3>
+        <div class="devices" id="devices"></div>
+      </div></li>
+      <li data-step="auth"><div class="num">4</div><div class="body">
+        <h3>Allow USB debugging</h3>
+        <p>Put the headset on. When it asks <b>"Allow USB debugging?"</b>, tick <b>Always allow from this computer</b> and press <b>Allow</b>.</p>
+        <p class="waiting" id="auth-wait"><span class="spinner"></span>Waiting for you to allow it…</p>
+      </div></li>
+      <li data-step="prep"><div class="num">5</div><div class="body">
+        <h3>Getting it ready</h3>
+        <ul class="checks" id="checks"></ul>
+        <div class="mbf" id="mbf" hidden>
+          <p>Beat Saber needs to be patched once with <b>ModsBeforeFriday</b>, with <b>Permissions → "MRC workaround"</b> ticked. MRC+ steps aside while you do it.</p>
+          <div class="row">
+            <button class="btn primary" id="mbf-open">Patch with ModsBeforeFriday</button>
+            <button class="btn" id="mbf-done" hidden>I've finished patching - check again</button>
+          </div>
+        </div>
+        <div class="row"><button class="btn ghost" id="recheck">Check again</button></div>
+      </div></li>
+    </ol>
+    <p class="setup-msg" id="setup-msg"></p>
+  </section>
+
+  <!-- ================= CALIBRATE ================= -->
+  <section id="page-calib" class="page">
+    <header><h1>Calibrate</h1><p>Teach the game exactly where your phone camera is, so you line up with the sabers.</p></header>
+    <div class="calib">
+      <div class="video big"><img id="calib-cam" alt=""><div class="flash" id="flash"></div></div>
+      <div class="card calib-panel" id="calib-panel">
+        <div id="calib-intro">
+          <h2>Before you start</h2>
+          <ul class="list">
+            <li>Finish <b>Headset setup</b> first.</li>
+            <li>Connect the <b>phone</b> on the Home page and put it where it will stay while you stream. It must not move afterwards.</li>
+            <li>You'll watch this screen while you hold the controller. MRC+ stops the headset sleeping, so <b>hold the headset in your other hand</b> pointing at the controller, or stand it on a chair facing you, so it can still track the controller.</li>
+          </ul>
+          <button class="btn primary wide" id="calib-start">Start calibration</button>
+        </div>
+        <div id="calib-run" hidden>
+          <div class="conn" id="calib-conn"></div>
+          <div class="target-title" id="calib-title">Target 1 of 9</div>
+          <div class="distance" id="calib-distance"></div>
+          <p class="instr">Hold the <b>right controller</b> so its front (by the trigger) is in the middle of the <b>white circle</b>, then <b>pull the trigger</b>.</p>
+          <div class="dots" id="calib-dots"></div>
+          <p class="warn" id="calib-msg"></p>
+          <div class="row">
+            <button class="btn" id="calib-undo">Undo (B)</button>
+            <button class="btn ghost" id="calib-restart">Start over</button>
+            <button class="btn ghost" id="calib-cancel">Cancel</button>
+          </div>
+        </div>
+        <div id="calib-done" hidden>
+          <div class="result-badge" id="calib-quality">Great</div>
+          <h2>Calibrated</h2>
+          <p class="muted" id="calib-result"></p>
+          <p class="instr">Check: move both controllers around. The <b>blue</b> (right) and <b>orange</b> (left) rings should stay on them.</p>
+          <button class="btn primary wide" id="calib-save">Save into Beat Saber</button>
+          <p class="status" id="calib-saved"></p>
+          <div class="row">
+            <button class="btn" id="calib-launch" hidden>Start Beat Saber</button>
+            <button class="btn ghost" id="calib-again">Start over</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

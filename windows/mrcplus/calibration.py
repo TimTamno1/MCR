@@ -9,12 +9,9 @@ Coordinate conventions (matching Meta's tool and Reality Mixer):
   * raw_translation/raw_rotation = the app's tracking-transform raw pose at calibration time
 """
 import math
-import os
 import queue
-import shutil
 import socket
 import struct
-import subprocess
 import threading
 import time
 
@@ -27,8 +24,6 @@ PORT = 25671
 MAGIC = 0x5283A76B
 POSE_UPDATE, PRIMARY_BUTTON, SECONDARY_BUTTON = 33, 34, 35
 CALIBRATION_DATA, OPERATION_COMPLETE, STATE_PAUSE = 36, 38, 39
-CAL_APP = "com.insbyte.MrcCameraCalibration"
-BEAT_SABER_MRC = "/sdcard/Android/data/com.beatgames.beatsaber/files/mrc.xml"
 
 _FIELDS = {"frame": 1, "time": 1, "head_pos": 3, "head_rot": 4, "left_hand_pos": 3, "left_hand_rot": 4,
            "right_hand_pos": 3, "right_hand_rot": 4, "raw_pos": 3, "raw_rot": 4,
@@ -292,38 +287,3 @@ def build_xml(sol, raw_pos, raw_rot, name="MRC+ Phone Camera"):
 """
 
 
-# ---------------- adb helpers (optional: open the app, copy the file into Beat Saber) ----------------
-
-def find_adb():
-    candidates = [
-        os.path.join(os.environ.get("LOCALAPPDATA", ""), "BeatSaberMRCSetup", "platform-tools", "adb.exe"),
-        os.path.join(os.path.dirname(__file__), "..", "..", "..", "tools", "platform-tools", "adb.exe"),
-    ]
-    for c in candidates:
-        if os.path.isfile(c):
-            return os.path.abspath(c)
-    return shutil.which("adb")
-
-
-def adb(ip, *args, timeout=20):
-    exe = find_adb()
-    if not exe:
-        raise RuntimeError("adb not found")
-    flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
-    subprocess.run([exe, "connect", f"{ip}:5555"], capture_output=True, timeout=timeout, creationflags=flags)
-    r = subprocess.run([exe, "-s", f"{ip}:5555", *args], capture_output=True, text=True, timeout=timeout, creationflags=flags)
-    if r.returncode != 0:
-        raise RuntimeError((r.stderr or r.stdout).strip() or "adb failed")
-    return r.stdout
-
-
-def open_calibration_app(ip):
-    adb(ip, "shell", "appops", "set", CAL_APP, "MANAGE_EXTERNAL_STORAGE", "allow")
-    adb(ip, "shell", "am", "force-stop", "com.beatgames.beatsaber")
-    adb(ip, "shell", "monkey", "-p", CAL_APP, "-c", "android.intent.category.LAUNCHER", "1")
-
-
-def push_to_beat_saber(ip, xml_text, path):
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(xml_text)
-    adb(ip, "push", path, BEAT_SABER_MRC)
