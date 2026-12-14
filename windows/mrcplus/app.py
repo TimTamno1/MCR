@@ -8,6 +8,7 @@ from tkinter import ttk
 import cv2
 
 from . import compositor
+from .calib_ui import CalibrationWindow
 from .phone import PhoneReceiver
 from .quest import QuestReceiver
 from .settings import DIR, Settings
@@ -68,6 +69,7 @@ class App:
         self.settings = Settings.load()
         self.quest = None
         self.phone = None
+        self.calib_window = None
 
         self.root = tk.Tk()
         self.root.title("MRC+")
@@ -119,6 +121,7 @@ class App:
         self.mirror = tk.BooleanVar(value=s.cam_mirror)
         ttk.Checkbutton(c, text="Mirror camera", variable=self.mirror, command=self._changed).grid(row=4, column=0, sticky="w")
         ttk.Button(c, text="Reset position", command=self._reset_cam).grid(row=4, column=2, sticky="e")
+        ttk.Button(c, text="Calibrate camera...", command=self.open_calibration).grid(row=5, column=0, columnspan=4, sticky="ew", pady=(8, 0))
 
         o = ttk.LabelFrame(main, text="Output", padding=8)
         o.grid(row=3, column=0, sticky="ew", **pad)
@@ -158,6 +161,19 @@ class App:
             self.vars[key].set(v)
             setattr(self.settings, key, v)
         self._save_soon()
+
+    def refresh_camera_controls(self):
+        for key in ("cam_zoom", "cam_x", "cam_y"):
+            self.vars[key].set(getattr(self.settings, key))
+        self.mirror.set(self.settings.cam_mirror)
+
+    def open_calibration(self):
+        if self.calib_window:
+            self.calib_window.lift()
+            return
+        if self.quest:  # the game and the calibration app can't both be open on the headset
+            self.toggle_quest()
+        self.calib_window = CalibrationWindow(self)
 
     def _changed(self):
         self.settings.cam_mirror = bool(self.mirror.get())

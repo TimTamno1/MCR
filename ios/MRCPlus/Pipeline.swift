@@ -38,6 +38,7 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
     private var windowStart = CACurrentMediaTime()
     private var started = false
     // Segmentation runs on its own queue so it never holds up the camera (videoQueue only)
+    private var hfov: Float = 0  // horizontal field of view of the active camera format (degrees)
     private var segBusy = false
     private var latestMask: CVPixelBuffer?
 
@@ -159,6 +160,8 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         if let c = videoOutput.connection(with: .video) {
             if c.isVideoStabilizationSupported { c.preferredVideoStabilizationMode = .off }
         }
+        let fov = device.activeFormat.videoFieldOfView
+        videoQueue.async { self.hfov = fov }
     }
 
     // MARK: - Frames
@@ -185,7 +188,7 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         let mask = s.removeOnPhone ? latestMask : nil
 
         let outWidth = s.removeOnPhone ? w * 2 : w
-        let info = "{\"width\":\(outWidth),\"height\":\(h),\"packed\":\(s.removeOnPhone),\"fps\":\(s.fps),\"codec\":\"h264\"}"
+        let info = "{\"width\":\(outWidth),\"height\":\(h),\"packed\":\(s.removeOnPhone),\"fps\":\(s.fps),\"hfov\":\(hfov),\"codec\":\"h264\"}"
         if info != lastInfo {
             lastInfo = info
             server.sendInfo(info)
