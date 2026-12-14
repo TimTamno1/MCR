@@ -130,7 +130,7 @@ class Core:
                          "delay_ms": s.delay_ms, "cam_zoom": s.cam_zoom, "cam_x": s.cam_x, "cam_y": s.cam_y,
                          "cam_mirror": s.cam_mirror, "out_size": s.out_size},
             "render": {"fps": round(self.renderer.fps), "error": self.renderer.error},
-            "headset": self.headset.state(),
+            "headset": dict(self.headset.state(), connected=self.headset.target_serial() is not None),
             "calib": self.calib.state(),
         }
 
@@ -169,6 +169,10 @@ class Core:
         elif name == "headset_resume":
             self.headset.resume()
         elif name == "calib_start":
+            if self.headset.target_serial() is None:
+                raise ValueError("Connect the headset first (Headset setup)")
+            if self.camera_frame() is None:
+                raise ValueError("Connect the phone camera first (Home)")
             threading.Thread(target=self.calib.start, daemon=True).start()
         elif name == "calib_stop":
             self.calib.stop()

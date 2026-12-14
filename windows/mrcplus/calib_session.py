@@ -100,7 +100,7 @@ class CalibrationSession:
             log.info("send to calibration app failed: %s", e)
         try:
             self.core.headset.install_calibration(xml)
-            msgs.append("Calibration saved into Beat Saber.")
+            msgs.append("Calibration complete. It's saved in Beat Saber.")
         except Exception as e:  # noqa: BLE001
             ok = False
             msgs.append(f"Couldn't copy it into Beat Saber: {e}")
@@ -155,6 +155,9 @@ class CalibrationSession:
                 self.solution = cal.solve(self.points3d, self.points2d, w, h, hfov_deg=hfov)
                 if not self.solution:
                     self.message = "Couldn't work it out. Press Start over and try again."
+                else:  # done: copy it into Beat Saber straight away
+                    self.saved = {"ok": None, "message": "Copying the calibration into Beat Saber..."}
+                    threading.Thread(target=self.save, daemon=True).start()
 
     # ---------- UI ----------
     def state(self):

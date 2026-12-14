@@ -115,12 +115,16 @@
       <div class="card calib-panel" id="calib-panel">
         <div id="calib-intro">
           <h2>Before you start</h2>
+          <ul class="checks req">
+            <li><span class="ci" id="req-headset"></span><div><div class="cl">Headset connected</div><div class="cd" id="req-headset-d">Plug it in and finish Headset setup.</div></div></li>
+            <li><span class="ci" id="req-phone"></span><div><div class="cl">Phone camera connected</div><div class="cd" id="req-phone-d">Connect it on the Home page.</div></div></li>
+          </ul>
           <ul class="list">
-            <li>Finish <b>Headset setup</b> first.</li>
-            <li>Connect the <b>phone</b> on the Home page and put it where it will stay while you stream. It must not move afterwards.</li>
+            <li>Put the phone where it will stay while you stream. It must not move afterwards.</li>
             <li>You'll watch this screen while you hold the controller. MRC+ stops the headset sleeping, so <b>hold the headset in your other hand</b> pointing at the controller, or stand it on a chair facing you, so it can still track the controller.</li>
           </ul>
-          <button class="btn primary wide" id="calib-start">Start calibration</button>
+          <button class="btn primary wide" id="calib-start" disabled>Start calibration</button>
+          <p class="hint" id="calib-locked" style="margin-top:8px">Connect the headset and phone to start.</p>
         </div>
         <div id="calib-run" hidden>
           <div class="conn" id="calib-conn"></div>
@@ -137,13 +141,13 @@
         </div>
         <div id="calib-done" hidden>
           <div class="result-badge" id="calib-quality">Great</div>
-          <h2>Calibrated</h2>
-          <p class="muted" id="calib-result"></p>
-          <p class="instr">Check: move both controllers around. The <b>blue</b> (right) and <b>orange</b> (left) rings should stay on them.</p>
-          <button class="btn primary wide" id="calib-save">Save into Beat Saber</button>
+          <h2 id="calib-done-title">Saving…</h2>
           <p class="status" id="calib-saved"></p>
+          <p class="muted" id="calib-result"></p>
+          <p class="instr">Check: move both controllers around. The <b>blue</b> (right) and <b>orange</b> (left) rings should stay on them. If they don't, press Start over.</p>
+          <button class="btn primary wide" id="calib-launch" hidden>Start Beat Saber</button>
           <div class="row">
-            <button class="btn" id="calib-launch" hidden>Start Beat Saber</button>
+            <button class="btn" id="calib-save" hidden>Retry copying into Beat Saber</button>
             <button class="btn ghost" id="calib-again">Start over</button>
           </div>
         </div>

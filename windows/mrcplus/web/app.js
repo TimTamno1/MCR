@@ -150,6 +150,13 @@ $("calib-launch").onclick = () => act("launch_beat_saber");
 
 function renderCalib() {
   const c = S.calib;
+  const hsOk = S.headset.connected, phOk = S.phone.ok;
+  $("req-headset").className = "ci " + (hsOk ? "ok" : "off");
+  $("req-phone").className = "ci " + (phOk ? "ok" : "off");
+  setText("req-headset-d", hsOk ? (S.headset.ip ? `Connected (${S.headset.ip})` : "Connected") : "Plug it in and finish Headset setup.");
+  setText("req-phone-d", phOk ? "Receiving video" : "Connect it on the Home page.");
+  $("calib-start").disabled = !(hsOk && phOk);
+  setText("calib-locked", hsOk && phOk ? "" : `Connect the ${!hsOk ? "headset" : ""}${!hsOk && !phOk ? " and " : ""}${!phOk ? "phone" : ""} to start.`);
   $("calib-intro").hidden = c.active;
   $("calib-run").hidden = !c.active || c.solved;
   $("calib-done").hidden = !c.active || !c.solved;
@@ -160,8 +167,9 @@ function renderCalib() {
     const f = $("flash"); f.classList.add("go"); setTimeout(() => f.classList.remove("go"), 60);
   }
   lastCaptures = c.captures;
-  if (c.solved && !lastSolved) chime();
-  lastSolved = c.solved;
+  const complete = !!(c.saved && c.saved.ok === true);
+  if (complete && !lastSolved) chime();
+  lastSolved = complete;
 
   const conn = c.connected
     ? `<i class="${c.right_tracked ? "on" : "mid"}"></i>Calibration app connected · right controller ${c.right_tracked ? "tracked" : "NOT tracked"}`
@@ -176,10 +184,12 @@ function renderCalib() {
   if (c.solved) {
     const q = $("calib-quality"); q.className = "result-badge " + c.quality; setText("calib-quality", c.quality.toUpperCase());
     setText("calib-result", `Accuracy ${c.err} px · lens ${c.hfov}° wide · camera at ${c.camera.join(", ")} m`);
-    const sv = $("calib-saved");
-    if (c.saved) { sv.className = "status " + (c.saved.ok ? "ok" : "bad"); setText("calib-saved", c.saved.message); }
-    else setText("calib-saved", "");
-    $("calib-launch").hidden = !(c.saved && c.saved.ok);
+    const sv = $("calib-saved"), done = c.saved && c.saved.ok === true, failed = c.saved && c.saved.ok === false;
+    setText("calib-done-title", done ? "Calibration complete" : failed ? "Couldn't save it" : "Saving into Beat Saber…");
+    sv.className = "status " + (done ? "ok" : failed ? "bad" : "mid");
+    setText("calib-saved", c.saved ? c.saved.message : "");
+    $("calib-launch").hidden = !done;
+    $("calib-save").hidden = !failed;
   }
 }
 
