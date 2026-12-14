@@ -13,9 +13,14 @@ final class H264Encoder {
     private var fps = 30
     private var bitrate = 12_000_000
     private var forceKey = true
+    /// Set when iOS kills the hardware encoder (app interrupted, phone locked...): rebuilt on the next frame.
+    private var broken = false
     private static let startCode: [UInt8] = [0, 0, 0, 1]
 
     func requestKeyframe() { forceKey = true }
+
+    /// Throw the encoder away; a fresh one is made on the next frame.
+    func invalidate() { broken = true }
 
     func setBitrate(_ bps: Int) {
         bitrate = bps
@@ -25,7 +30,8 @@ final class H264Encoder {
     func encode(_ pixelBuffer: CVPixelBuffer, pts: CMTime, fps: Int) {
         let w = CVPixelBufferGetWidth(pixelBuffer)
         let h = CVPixelBufferGetHeight(pixelBuffer)
-        if session == nil || w != width || h != height || fps != self.fps {
+        if session == nil || broken || w != width || h != height || fps != self.fps {
+            broken = false
             reset(width: w, height: h, fps: fps)
         }
         guard let session else { return }
@@ -34,11 +40,15 @@ final class H264Encoder {
             props = [kVTEncodeFrameOptionKey_ForceKeyFrame as String: true] as CFDictionary
             forceKey = false
         }
-        VTCompressionSessionEncodeFrame(session, imageBuffer: pixelBuffer, presentationTimeStamp: pts,
-                                        duration: .invalid, frameProperties: props, infoFlagsOut: nil) { [weak self] status, _, sampleBuffer in
-            guard status == noErr, let sampleBuffer else { return }
+        let status = VTCompressionSessionEncodeFrame(session, imageBuffer: pixelBuffer, presentationTimeStamp: pts,
+                                                     duration: .invalid, frameProperties: props, infoFlagsOut: nil) { [weak self] status, _, sampleBuffer in
+            guard status == noErr, let sampleBuffer else {
+                if status != noErr { self?.broken = true }
+                return
+            }
             self?.emit(sampleBuffer)
         }
+        if status != noErr { broken = true }
     }
 
     private func reset(width w: Int, height h: Int, fps: Int) {

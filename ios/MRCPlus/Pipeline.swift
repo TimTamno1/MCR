@@ -2,6 +2,7 @@ import AVFoundation
 import CoreImage
 import Foundation
 import QuartzCore
+import UIKit
 import Vision
 
 /// Camera -> (optional person segmentation) -> pack -> H.264 -> TCP.
@@ -64,6 +65,12 @@ final class Pipeline: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         }
         server.onKeyframeRequest = { [weak self] in
             self?.videoQueue.async { self?.encoder.requestKeyframe() }
+        }
+        // Coming back from an interruption (Trust prompt, Control Centre, lock screen): fresh encoder + camera.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in
+            guard let self, self.started else { return }
+            self.videoQueue.async { self.encoder.invalidate() }
+            self.sessionQueue.async { if !self.session.isRunning { self.session.startRunning() } }
         }
     }
 

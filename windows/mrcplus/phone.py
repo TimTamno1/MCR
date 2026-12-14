@@ -2,6 +2,7 @@
 import json
 import socket
 import struct
+import time
 
 import av
 
@@ -31,7 +32,7 @@ class PhoneReceiver(Receiver):
     def session(self):
         sock, how = self._connect()
         self._sock = sock
-        sock.settimeout(10)
+        sock.settimeout(2)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.connected = True
         self.status = f"Connected over {how}, waiting for video"
@@ -39,8 +40,17 @@ class PhoneReceiver(Receiver):
 
         codec = av.CodecContext.create("h264", "r")
         buf = bytearray()
+        last_video = time.monotonic()
         while not self.stopped:
-            data = sock.recv(1 << 20)
+            try:
+                data = sock.recv(1 << 20)
+            except socket.timeout:
+                # no video for a while: ask for a keyframe, give up after 10 s
+                if time.monotonic() - last_video > 10:
+                    raise ConnectionError("no video from the phone. Close and reopen the MRC+ app on the iPhone") from None
+                self.status = f"Connected over {how}, no video yet (asking the phone again...)"
+                sock.sendall(b"K")
+                continue
             if not data:
                 raise ConnectionError("the phone closed the connection (app in background?)")
             buf += data
@@ -57,6 +67,7 @@ class PhoneReceiver(Receiver):
                     codec = av.CodecContext.create("h264", "r")
                     log.info("phone stream info %s", self.info)
                 elif ptype == 2:
+                    last_video = time.monotonic()
                     try:
                         frames = codec.decode(av.Packet(payload))
                     except av.error.FFmpegError as e:
