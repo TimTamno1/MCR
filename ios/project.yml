@@ -1,0 +1,44 @@
+name: MRCPlus
+options:
+  bundleIdPrefix: com.timtamno1
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+targets:
+  MRCPlus:
+    type: application
+    platform: iOS
+    sources:
+      - MRCPlus
+    settings:
+      base:
+        PRODUCT_NAME: MRCPlus
+        PRODUCT_BUNDLE_IDENTIFIER: com.timtamno1.mrcplus
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_BITCODE: NO
+    info:
+      path: MRCPlus/Info.plist
+      properties:
+        CFBundleDisplayName: MRC+
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: MRC+ streams your camera to the MRC+ app on your PC for mixed reality capture.
+        NSLocalNetworkUsageDescription: MRC+ sends your camera video to the MRC+ app on your PC.
+        NSBonjourServices:
+          - _mrcplus._tcp
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationLandscapeLeft
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        ITSAppUsesNonExemptEncryption: false
