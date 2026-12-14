@@ -57,6 +57,7 @@ class HeadsetManager:
         self.selected = None        # USB serial the user picked
         self.ip = settings.quest_ip or None
         self.checks = []            # [{key, label, status: ok|warn|fail|run, detail}]
+        self.prepared_also = None   # the wireless serial of the headset that was prepared over USB
         self.message = ""
         self.prepared_for = None
         self.paused = False
@@ -190,15 +191,24 @@ class HeadsetManager:
                 self.selected = usb[0]["serial"]
             sel = next((d for d in devices if d["serial"] == self.selected), None)
             wireless_ok = self.wireless_serial() is not None
-            if sel is None:
-                if wireless_ok:  # already set up earlier and reachable over Wi-Fi
-                    self.phase = "ready"
-                    if not self.checks:
-                        self.checks = [{"key": "wifi", "label": "Connected wirelessly", "status": "ok",
-                                        "detail": f"{self.ip} - plug in the cable and press Check again to re-run the checks"}]
-                else:
+            if sel is None or sel["state"] != "device" and wireless_ok:
+                if not wireless_ok:
                     self.phase = "waiting"
-                return
+                    return
+                # no cable, but reachable over Wi-Fi: run (or re-run) the checks over Wi-Fi
+                wserial = self.wireless_serial()
+                if self.prepared_for is not None and wserial in (self.prepared_for, self.prepared_also):
+                    self.phase = "ready"
+                    return
+                self.phase = "preparing"
+                self.checks = []
+                target = wserial
+            else:
+                target = None
+        if target:
+            self._prepare(target)
+            return
+        with self.lock:
             if sel["state"] == "unauthorized":
                 self.phase = "authorize"
                 return
@@ -214,6 +224,12 @@ class HeadsetManager:
 
     def _prepare(self, serial):
         S = self._set_check
+        if re.match(r"^\d+\.\d+\.\d+\.\d+:\d+$", serial):  # already wireless
+            with self.lock:
+                self.ip = serial.split(":")[0]
+            S("wifi", "Wireless connection", "ok", self.ip)
+            self._prepare_rest(serial)
+            return
         # wireless adb
         S("wifi", "Wireless connection", "run")
         code, out = adb("shell", "ip", "-f", "inet", "addr", "show", "wlan0", serial=serial)
@@ -236,7 +252,11 @@ class HeadsetManager:
         self.settings.quest_ip = ip
         self.settings.save()
         S("wifi", "Wireless connection", "ok" if ok else "warn",
-          f"{ip} - you can unplug the cable" if ok else f"{ip} - wireless didn't connect yet, keep the cable in")
+          f"{ip} - keep the cable in until every check is done" if ok else f"{ip} - wireless didn't connect yet, keep the cable in")
+        self._prepare_rest(serial)
+
+    def _prepare_rest(self, serial):
+        S = self._set_check
 
         # Beat Saber
         S("bs", "Beat Saber", "run")
@@ -295,11 +315,14 @@ class HeadsetManager:
         except Exception as e:  # noqa: BLE001
             S("calapp", "Calibration app on the headset", "fail", f"Couldn't install it: {e}")
 
+        if any(c["key"] == "wifi" and c["status"] == "ok" for c in self.checks):
+            S("wifi", "Wireless connection", "ok", f"{self.ip} - all done, you can unplug the cable")
         self._finish(serial)
 
     def _finish(self, serial):
         with self.lock:
             self.prepared_for = serial
+            self.prepared_also = self.wireless_serial()
             self.phase = "ready"
 
     def _has_mrc_workaround(self, serial):
