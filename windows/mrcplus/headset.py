@@ -265,11 +265,14 @@ class HeadsetManager:
         try:
             code, out = adb("shell", "pm", "list", "packages", CAL_APP, serial=serial)
             if f"package:{CAL_APP}" not in out:
-                rel = json.loads(_download(CAL_APP_RELEASES, timeout=30))
-                asset = next(a for a in rel["assets"] if a["name"].endswith(".apk"))
-                apk = os.path.join(DIR, "MrcCameraCalibration.apk")
-                with open(apk, "wb") as f:
-                    f.write(_download(asset["browser_download_url"]))
+                # SoapyMan's modified calibration app (not Meta's official one): bundled copy, else GitHub
+                apk = os.path.join(ASSETS, "MrcCameraCalibration.apk")
+                if not os.path.isfile(apk):
+                    rel = json.loads(_download(CAL_APP_RELEASES, timeout=30))
+                    asset = next(a for a in rel["assets"] if a["name"].endswith(".apk"))
+                    apk = os.path.join(DIR, "MrcCameraCalibration.apk")
+                    with open(apk, "wb") as f:
+                        f.write(_download(asset["browser_download_url"]))
                 code, out = adb("install", "-r", apk, serial=serial, timeout=180)
                 if "Success" not in out:
                     raise RuntimeError(out.strip()[-200:])
