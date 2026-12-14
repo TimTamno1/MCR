@@ -8,3 +8,6 @@ obj/
 .vs/
 .venv/
 __pycache__/
+windows/build/
+windows/dist/
+windows/*.spec
