@@ -20,6 +20,7 @@ from .headset import HeadsetManager
 from .phone import PhoneReceiver
 from .quest import QuestReceiver
 from .segment import Segmenter, available_devices
+from .audio import GameAudio, output_devices
 from .settings import DIR, Settings
 
 OUTPUT_WINDOW = "MRC+ Output"
@@ -87,6 +88,8 @@ class Core:
         self.calibrating = False
         self.devices = available_devices()
         self.headset = HeadsetManager(self.settings)
+        self.audio = GameAudio(self.settings)
+        self.audio_devices = output_devices()
         self.segmenter = Segmenter(self)
         self.segmenter.start()
         self.calib = CalibrationSession(self)
@@ -99,13 +102,14 @@ class Core:
         ip = self.headset.ip or self.settings.quest_ip
         self.settings.quest_ip = ip
         self.settings.save()
-        self.quest = QuestReceiver(ip)
+        self.quest = QuestReceiver(ip, audio=self.audio, delay_fn=lambda: self.settings.delay_ms)
         self.quest.start()
 
     def disconnect_quest(self):
         if self.quest:
             self.quest.stop()
             self.quest = None
+        self.audio.stop()
 
     def connect_phone(self, mode, ip=""):
         self.disconnect_phone()
@@ -153,7 +157,9 @@ class Core:
             "quest": rx(self.quest), "phone": rx(self.phone),
             "settings": {"quest_ip": self.headset.ip or s.quest_ip, "phone_mode": s.phone_mode, "phone_ip": s.phone_ip,
                          "delay_ms": s.delay_ms, "cam_zoom": s.cam_zoom, "cam_x": s.cam_x, "cam_y": s.cam_y,
-                         "cam_mirror": s.cam_mirror, "out_size": s.out_size},
+                         "cam_mirror": s.cam_mirror, "out_size": s.out_size, "game_flip": s.game_flip},
+            "audio": {"on": s.game_audio, "device": s.audio_device, "volume": s.audio_volume,
+                      "devices": self.audio_devices, "status": self.audio.status if s.game_audio else "Off"},
             "render": {"fps": round(self.renderer.fps), "error": self.renderer.error},
             "camera": {"cam_resolution": s.cam_resolution, "cam_fps": s.cam_fps, "cam_bitrate": s.cam_bitrate,
                        "cam_flip": s.cam_flip, "cam_lens": s.cam_lens, "cam_visible": s.cam_visible, "bg_mode": s.bg_mode, "phone_quality": s.phone_quality,
@@ -180,12 +186,16 @@ class Core:
                 value = int(float(value))
             elif key in ("cam_zoom", "cam_x", "cam_y"):
                 value = float(value)
-            elif key in ("cam_mirror", "cam_flip", "game_flip", "cam_visible"):
+            elif key in ("cam_mirror", "cam_flip", "game_flip", "cam_visible", "game_audio"):
                 value = bool(value)
             elif key == "cam_fps":
                 value = 60 if int(value) == 60 else 30
             elif key == "cam_bitrate":
                 value = max(2.0, min(60.0, float(value)))
+            elif key == "audio_volume":
+                value = max(0.0, min(2.0, float(value)))
+            elif key == "audio_device":
+                value = str(value) if str(value) in self.audio_devices else ""
             elif key == "cam_lens":
                 value = "0.5x" if value == "0.5x" else "1x"
             elif key == "cam_resolution":

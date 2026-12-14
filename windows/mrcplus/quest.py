@@ -9,11 +9,15 @@ from .common import Receiver, log
 MAGIC = 0x2877AF94
 VIDEO_DIMENSION = 10
 VIDEO_DATA = 11
+AUDIO_SAMPLERATE = 12
+AUDIO_DATA = 13
 
 
 class QuestReceiver(Receiver):
-    def __init__(self, ip, port=28734):
+    def __init__(self, ip, port=28734, audio=None, delay_fn=None):
         super().__init__("Quest")
+        self.audio = audio          # GameAudio or None
+        self.delay_fn = delay_fn or (lambda: 0)
         self.ip = ip
         self.port = port
         self.size = None
@@ -48,6 +52,17 @@ class QuestReceiver(Receiver):
                     break
                 payload = bytes(buf[16:16 + plen])
                 del buf[:need]
+                if ptype == AUDIO_DATA:
+                    if self.audio:
+                        try:
+                            self.audio.push(payload, self.delay_fn())
+                        except Exception:  # noqa: BLE001
+                            log.exception("game audio")
+                    continue
+                if ptype == AUDIO_SAMPLERATE and len(payload) >= 4:
+                    if self.audio:
+                        self.audio.set_rate(struct.unpack_from("<I", payload, 0)[0])
+                    continue
                 if ptype == VIDEO_DIMENSION and len(payload) >= 8:
                     self.size = struct.unpack_from("<ii", payload, 0)
                 elif ptype == VIDEO_DATA:

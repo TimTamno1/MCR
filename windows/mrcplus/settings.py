@@ -16,6 +16,9 @@ class Settings:
     cam_x: float = 0.0  # offset, fraction of the frame width
     cam_y: float = 0.0  # offset, fraction of the frame height
     cam_mirror: bool = False
+    game_audio: bool = True         # play the game sound on this PC
+    audio_device: str = ""          # "" = Windows default output
+    audio_volume: float = 1.0
     game_flip: bool = True  # flip the game picture upright
     out_size: str = "1920x1080"
     # camera stream (sent to the phone)

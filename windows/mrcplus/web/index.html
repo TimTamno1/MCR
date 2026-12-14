@@ -32,6 +32,11 @@
         <p class="status" id="quest-status">Not connected</p>
         <div class="row"><button class="btn primary" id="quest-btn">Connect</button></div>
         <label class="toggle" style="margin-top:12px"><input type="checkbox" id="game-flip"><span></span>Flip game picture (if it shows upside down)</label>
+        <label class="toggle"><input type="checkbox" id="game-audio"><span></span>Play game audio on this PC <em class="muted small" id="audio-status" style="margin-left:6px;font-style:normal"></em></label>
+        <label class="field" style="margin-top:8px">Sound output (OBS records it from here)
+          <select class="input" id="audio-device"></select></label>
+        <label class="slider"><span>Game volume <em id="v-audio_volume"></em></span>
+          <input type="range" min="0" max="2" step="0.05" id="audio-volume"></label>
       </div>
       <div class="card">
         <div class="card-h"><h2>Phone camera</h2><span class="badge" id="phone-badge">Off</span></div>

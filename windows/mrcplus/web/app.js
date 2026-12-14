@@ -55,6 +55,10 @@ function renderMode() {
 $("quest-btn").onclick = () => act(S && S.quest.on ? "quest_disconnect" : "quest_connect");
 $("phone-btn").onclick = () => act(S && S.phone.on ? "phone_disconnect" : "phone_connect", { mode: phoneMode, ip: $("phone-ip").value });
 $("reset-cam").onclick = () => act("reset_camera");
+$("game-audio").onchange = (e) => act("set", { key: "game_audio", value: e.target.checked });
+$("audio-device").onchange = (e) => act("set", { key: "audio_device", value: e.target.value });
+{ let t = null; $("audio-volume").oninput = (e) => { setText("v-audio_volume", Math.round(e.target.value * 100) + "%");
+  clearTimeout(t); t = setTimeout(() => act("set", { key: "audio_volume", value: e.target.value }), 80); }; }
 $("game-flip").onchange = (e) => act("set", { key: "game_flip", value: e.target.checked });
 $("cam-mirror").onchange = (e) => act("set", { key: "cam_mirror", value: e.target.checked });
 $("out-size").onchange = (e) => act("set", { key: "out_size", value: e.target.value });
@@ -90,6 +94,14 @@ function renderHome() {
   });
   if (document.activeElement !== $("cam-mirror")) $("cam-mirror").checked = st.cam_mirror;
   if (document.activeElement !== $("game-flip")) $("game-flip").checked = st.game_flip;
+  const au = S.audio;
+  if (document.activeElement !== $("game-audio")) $("game-audio").checked = au.on;
+  setText("audio-status", au.status);
+  const ad = $("audio-device");
+  const aopts = `<option value="">Windows default</option>` + Object.entries(au.devices).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+  if (ad.dataset.opts !== aopts) { ad.innerHTML = aopts; ad.dataset.opts = aopts; }
+  if (document.activeElement !== ad) ad.value = au.device;
+  if (document.activeElement !== $("audio-volume")) { $("audio-volume").value = au.volume; setText("v-audio_volume", Math.round(au.volume * 100) + "%"); }
   if (document.activeElement !== $("out-size")) $("out-size").value = st.out_size;
 }
 
