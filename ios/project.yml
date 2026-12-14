@@ -1,6 +1,6 @@
 name: MRCPlus
 options:
-  bundleIdPrefix: com.timtamno1
+  bundleIdPrefix: com.mrc
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
@@ -18,7 +18,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: MRCPlus
-        PRODUCT_BUNDLE_IDENTIFIER: com.timtamno1.mrcplus
+        PRODUCT_BUNDLE_IDENTIFIER: com.mrc.plus
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic

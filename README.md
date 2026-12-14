@@ -21,4 +21,4 @@ Repository secrets (Settings → Secrets and variables → Actions):
 
 The API key needs the **Admin** role, so the build can create signing certificates and profiles by itself.
 
-One-time setup in App Store Connect: create the app (**Apps → + → New App**) with bundle ID **`com.timtamno1.mrcplus`**. If that bundle ID isn't in the list yet, register it first at developer.apple.com → Identifiers → +.
+One-time setup in App Store Connect: create the app (**Apps → + → New App**) with bundle ID **`com.mrc.plus`**. If that bundle ID isn't in the list yet, register it first at developer.apple.com → Identifiers → +.
