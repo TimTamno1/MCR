@@ -67,9 +67,22 @@ class HeadsetManager:
     # ---------- state for the UI ----------
     def state(self):
         with self.lock:
+            sel = next((d for d in self.devices if d["serial"] in (self.selected, self.wireless_serial())), None)
             return {"phase": self.phase, "devices": list(self.devices), "selected": self.selected,
+                    "model": sel["model"] if sel else None,
                     "ip": self.ip, "checks": [dict(c) for c in self.checks], "message": self.message,
                     "wireless": self.wireless_serial() is not None}
+
+    def controller_kind(self):
+        """Which controllers the connected headset uses: "touch" (Quest 2, with ring) or "touchplus" (3, 3S, Pro)."""
+        serial = self.target_serial()
+        d = next((d for d in self.devices if d["serial"] == serial), None)
+        if not d:
+            return None
+        name = (d.get("model", "") + " " + d.get("product", "")).lower()
+        if "quest 2" in name or "hollywood" in name:
+            return "touch"
+        return "touchplus"
 
     def wireless_serial(self):
         for d in self.devices:
@@ -152,7 +165,8 @@ class HeadsetManager:
                 continue
             serial, state = parts[0], parts[1]
             model = next((p.split(":", 1)[1] for p in parts[2:] if p.startswith("model:")), "")
-            found.append({"serial": serial, "state": state, "model": model.replace("_", " ") or "Quest",
+            product = next((p.split(":", 1)[1] for p in parts[2:] if p.startswith("product:")), "")
+            found.append({"serial": serial, "state": state, "model": model.replace("_", " ") or "Quest", "product": product,
                           "wifi": bool(re.match(r"^\d+\.\d+\.\d+\.\d+:\d+$", serial))})
         return found
 

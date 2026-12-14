@@ -175,6 +175,9 @@ class CalibrationSession:
                 "idx": self.idx, "total": len(TARGETS), "captures": self.captures,
                 "distance": DISTANCE[TARGETS[self.idx][2]] if self.idx < len(TARGETS) else "",
                 "message": self.message, "saved": self.saved, "solved": self.solution is not None,
+                "controller": "Quest 2 controller" if self.core.headset.controller_kind() == "touch"
+                              else "Quest 3 / 3S controller",
+                "headset_model": self.core.headset.state().get("model"),
             }
             if self.solution:
                 s = self.solution
@@ -184,30 +187,79 @@ class CalibrationSession:
                           camera=[round(float(v), 2) for v in pos])
             return st
 
+    def _focal(self, w):
+        if self.solution:
+            return float(self.solution["K"][0, 0])
+        info = self.core.phone_info() or {}
+        hfov = float(info.get("hfov") or 70.0)
+        return (w / 2) / np.tan(np.radians(hfov) / 2)
+
     def overlay(self, img):
-        """Draw the current target (or the result check) onto a camera frame."""
+        """Draw the controller outline to line up with (or, after solving, outlines that follow the controllers)."""
         h, w = img.shape[:2]
+        kind = self.core.headset.controller_kind() or "touchplus"
         with self.lock:
             if not self.active:
                 return img
-            for i, (p2) in enumerate(self.points2d):
-                cv2.circle(img, (int(p2[0]), int(p2[1])), 10, (90, 210, 90), -1)
+            for p2 in self.points2d:
+                cv2.circle(img, (int(p2[0]), int(p2[1])), 8, (90, 210, 90), -1, cv2.LINE_AA)
+            f = self._focal(w)
             if self.idx < len(TARGETS):
-                tx, ty, _ = TARGETS[self.idx]
-                c = (int(tx * w), int(ty * h))
+                tx, ty, dist = TARGETS[self.idx]
+                c = (tx * w, ty * h)
+                depth = 1.5 if dist == "near" else 3.0
                 pulse = 0.5 + 0.5 * np.sin(time.monotonic() * 5)
-                r = int(min(w, h) * 0.05)
-                cv2.circle(img, c, int(r * (1.6 + 0.4 * pulse)), (255, 200, 60), 3, cv2.LINE_AA)
-                cv2.circle(img, c, r, (255, 255, 255), 3, cv2.LINE_AA)
-                cv2.line(img, (c[0] - r * 2, c[1]), (c[0] + r * 2, c[1]), (255, 255, 255), 1, cv2.LINE_AA)
-                cv2.line(img, (c[0], c[1] - r * 2), (c[0], c[1] + r * 2), (255, 255, 255), 1, cv2.LINE_AA)
-                label = f"{self.idx + 1}"
-                cv2.putText(img, label, (c[0] + r + 8, c[1] - r - 8), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (255, 255, 255), 3, cv2.LINE_AA)
+                glow = (int(160 + 95 * pulse), int(120 + 80 * pulse), 60)
+                draw_controller(img, c, f / depth, kind, (255, 255, 255), 3, glow=glow)
+                r = 7
+                cv2.line(img, (int(c[0]) - r, int(c[1])), (int(c[0]) + r, int(c[1])), (60, 200, 255), 2, cv2.LINE_AA)
+                cv2.line(img, (int(c[0]), int(c[1]) - r), (int(c[0]), int(c[1]) + r), (60, 200, 255), 2, cv2.LINE_AA)
+                cv2.putText(img, str(self.idx + 1), (int(c[0] + f / depth * 0.07), int(c[1] - f / depth * 0.07)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1.3, (255, 255, 255), 3, cv2.LINE_AA)
             elif self.solution and self.client and self.client.pose:
                 pose = self.client.pose
-                for key, ok, color in (("right_hand_pos", "right_ok", (60, 220, 255)), ("left_hand_pos", "left_ok", (255, 160, 60))):
+                for key, ok, color, mirror in (("right_hand_pos", "right_ok", (60, 220, 255), False),
+                                               ("left_hand_pos", "left_ok", (255, 160, 60), True)):
                     if pose.get(ok):
                         q, depth = cal.project(self.solution, pose[key])
-                        if depth > 0:
-                            cv2.circle(img, (int(q[0]), int(q[1])), int(min(w, h) * 0.035), color, 4, cv2.LINE_AA)
+                        if depth > 0.2:
+                            draw_controller(img, (q[0], q[1]), f / depth, kind, color, 3, mirror=mirror)
         return img
+
+
+# Controller outlines, in metres, as seen from the front, origin = the point the headset tracks.
+# Touch Plus (Quest 3 / 3S / Pro): no ring, rounded button head on a grip.
+# Touch (Quest 2): the same with the tracking ring arching over the top.
+def _ellipse(cx, cy, rx, ry, a0=0, a1=360, rot=0):
+    pts = cv2.ellipse2Poly((0, 0), (1000, 1000), rot, a0, a1, 6).astype(np.float64) / 1000.0
+    return np.column_stack([cx + pts[:, 0] * rx, cy - pts[:, 1] * ry])
+
+
+def _shapes(kind):
+    head = _ellipse(0.0, 0.015, 0.042, 0.032)
+    grip = np.array([[-0.024, 0.0], [-0.020, -0.050], [-0.016, -0.095], [-0.004, -0.108], [0.010, -0.104],
+                     [0.017, -0.090], [0.021, -0.045], [0.026, 0.0]])
+    thumb = _ellipse(0.010, 0.022, 0.012, 0.012)
+    buttons = [_ellipse(-0.016, 0.030, 0.007, 0.007), _ellipse(-0.012, 0.008, 0.007, 0.007)]
+    closed = [head, grip, thumb] + buttons
+    opened = []
+    if kind == "touch":
+        opened.append(_ellipse(0.0, 0.025, 0.068, 0.060, 118, 422))   # tracking ring (open at the bottom)
+        opened.append(_ellipse(0.0, 0.025, 0.056, 0.048, 125, 415))
+    return closed, opened
+
+
+def draw_controller(img, center, px_per_m, kind, color, thick, glow=None, mirror=False):
+    closed, opened = _shapes(kind)
+    sx = -px_per_m if mirror else px_per_m
+
+    def to_px(poly):
+        return np.round(np.column_stack([center[0] + poly[:, 0] * sx, center[1] - poly[:, 1] * px_per_m])).astype(np.int32)
+
+    polys_c = [to_px(p) for p in closed]
+    polys_o = [to_px(p) for p in opened]
+    if glow is not None:
+        cv2.polylines(img, polys_c, True, glow, thick + 6, cv2.LINE_AA)
+        cv2.polylines(img, polys_o, False, glow, thick + 6, cv2.LINE_AA)
+    cv2.polylines(img, polys_c, True, color, thick, cv2.LINE_AA)
+    cv2.polylines(img, polys_o, False, color, thick, cv2.LINE_AA)

@@ -207,6 +207,7 @@ function renderCalib() {
   if ($("calib-conn").innerHTML !== conn) $("calib-conn").innerHTML = conn;
   setText("calib-title", `Target ${Math.min(c.idx + 1, c.total)} of ${c.total}`);
   setText("calib-distance", c.distance);
+  setText("calib-howto", `Hold your right ${c.controller} upright, facing the phone, so it fills the outline on screen (the cross marks the middle). Then pull the trigger.`);
   setText("calib-msg", c.message || "");
   const dots = Array.from({ length: c.total }, (_, i) => `<span class="${i < c.idx ? "done" : i === c.idx ? "cur" : ""}"></span>`).join("");
   if ($("calib-dots").innerHTML !== dots) $("calib-dots").innerHTML = dots;
