@@ -11,6 +11,8 @@ class Settings:
     quest_ip: str = ""  # found by Headset setup
     phone_mode: str = "usb"  # "usb" or "wifi"
     phone_ip: str = ""
+    webcam_index: str = "0"
+    webcam_hfov: float = 70.0       # rough lens width; calibration refines it
     delay_ms: int = 0  # > 0 delays the camera, < 0 delays the game
     cam_zoom: float = 1.0
     cam_x: float = 0.0  # offset, fraction of the frame width

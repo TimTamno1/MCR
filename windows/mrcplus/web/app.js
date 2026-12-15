@@ -47,13 +47,14 @@ document.querySelectorAll(".nav").forEach((b) => b.onclick = () => show(b.datase
 
 // ---------- home ----------
 let phoneMode = "usb";
-document.querySelectorAll("#phone-mode button").forEach((b) => b.onclick = () => { phoneMode = b.dataset.v; renderMode(); });
+document.querySelectorAll("#phone-mode button").forEach((b) => b.onclick = () => { phoneMode = b.dataset.v; renderMode(); if (phoneMode === "webcam") act("list_cameras"); });
 function renderMode() {
   document.querySelectorAll("#phone-mode button").forEach((b) => b.classList.toggle("on", b.dataset.v === phoneMode));
   $("phone-ip").style.display = phoneMode === "wifi" ? "" : "none";
+  $("webcam-pick").style.display = phoneMode === "webcam" ? "" : "none";
 }
 $("quest-btn").onclick = () => act(S && S.quest.on ? "quest_disconnect" : "quest_connect");
-$("phone-btn").onclick = () => act(S && S.phone.on ? "phone_disconnect" : "phone_connect", { mode: phoneMode, ip: $("phone-ip").value });
+$("phone-btn").onclick = () => act(S && S.phone.on ? "phone_disconnect" : "phone_connect", { mode: phoneMode, ip: phoneMode === "webcam" ? $("webcam-pick").value : $("phone-ip").value });
 $("reset-cam").onclick = () => act("reset_camera");
 $("game-audio").onchange = (e) => act("set", { key: "game_audio", value: e.target.checked });
 $("audio-device").onchange = (e) => act("set", { key: "audio_device", value: e.target.value });
@@ -94,6 +95,9 @@ function renderHome() {
   });
   if (document.activeElement !== $("cam-mirror")) $("cam-mirror").checked = st.cam_mirror;
   if (document.activeElement !== $("game-flip")) $("game-flip").checked = st.game_flip;
+  const wp = $("webcam-pick");
+  const wopts = Object.entries(st.cameras || {}).map(([k, v]) => `<option value="${k}">${v}</option>`).join("") || `<option value="0">Looking for cameras...</option>`;
+  if (wp.dataset.opts !== wopts) { wp.innerHTML = wopts; wp.dataset.opts = wopts; wp.value = st.webcam_index; }
   const au = S.audio;
   if (document.activeElement !== $("game-audio")) $("game-audio").checked = au.on;
   setText("audio-status", au.status);

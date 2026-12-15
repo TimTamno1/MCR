@@ -21,6 +21,7 @@ from .phone import PhoneReceiver
 from .quest import QuestReceiver
 from .segment import Segmenter, available_devices
 from .audio import GameAudio, output_devices
+from .webcam import WebcamReceiver, list_cameras
 from .settings import DIR, Settings
 
 OUTPUT_WINDOW = "MRC+ Output"
@@ -90,6 +91,8 @@ class Core:
         self.headset = HeadsetManager(self.settings)
         self.audio = GameAudio(self.settings)
         self.audio_devices = output_devices()
+        self.cameras = {}
+        threading.Thread(target=self._refresh_cameras, daemon=True).start()
         self.segmenter = Segmenter(self)
         self.segmenter.start()
         self.calib = CalibrationSession(self)
@@ -117,6 +120,13 @@ class Core:
         self.disconnect_phone()
         self.settings.phone_mode, self.settings.phone_ip = mode, ip.strip()
         self.settings.save()
+        if mode == "webcam":
+            self.settings.webcam_index = str(ip or self.settings.webcam_index or "0")
+            self.settings.phone_ip = ""
+            self.settings.save()
+            self.phone = WebcamReceiver(self.settings.webcam_index, self.settings)
+            self.phone.start()
+            return
         self.phone = PhoneReceiver(mode, self.settings.phone_ip, self.phone_settings)
         self.phone.start()
 
@@ -124,6 +134,16 @@ class Core:
         if self.phone:
             self.phone.stop()
             self.phone = None
+
+    def _refresh_cameras(self):
+        try:
+            busy = self.phone.index if isinstance(self.phone, WebcamReceiver) else None
+            found = list_cameras()
+            if busy is not None:
+                found[str(busy)] = f"Camera {busy + 1}"
+            self.cameras = dict(sorted(found.items()))
+        except Exception:  # noqa: BLE001
+            log.exception("list cameras")
 
     def phone_settings(self):
         s = self.settings
@@ -159,7 +179,8 @@ class Core:
             "quest": rx(self.quest), "phone": rx(self.phone),
             "settings": {"quest_ip": self.headset.ip or s.quest_ip, "phone_mode": s.phone_mode, "phone_ip": s.phone_ip,
                          "delay_ms": s.delay_ms, "cam_zoom": s.cam_zoom, "cam_x": s.cam_x, "cam_y": s.cam_y,
-                         "cam_mirror": s.cam_mirror, "out_size": s.out_size, "game_flip": s.game_flip},
+                         "cam_mirror": s.cam_mirror, "out_size": s.out_size, "game_flip": s.game_flip,
+                         "webcam_index": s.webcam_index, "cameras": self.cameras},
             "audio": {"on": s.game_audio, "device": s.audio_device, "volume": s.audio_volume,
                       "devices": self.audio_devices, "status": self.audio.status if s.game_audio else "Off"},
             "render": {"fps": round(self.renderer.fps), "error": self.renderer.error},
@@ -229,6 +250,8 @@ class Core:
             webbrowser.open("https://mbf.bsquest.xyz")
         elif name == "headset_resume":
             self.headset.resume()
+        elif name == "list_cameras":
+            threading.Thread(target=self._refresh_cameras, daemon=True).start()
         elif name == "calib_start":
             if self.headset.target_serial() is None:
                 raise ValueError("Connect the headset first (Headset setup)")
