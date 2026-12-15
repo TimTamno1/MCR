@@ -136,6 +136,7 @@ class Core:
             self.phone = None
 
     def _refresh_cameras(self):
+        log.info("looking for cameras (opencv %s)", __import__("cv2").__version__)
         try:
             busy = self.phone.index if isinstance(self.phone, WebcamReceiver) else None
             found = list_cameras()

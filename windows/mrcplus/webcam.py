@@ -15,11 +15,13 @@ def _open(i):
     for api in BACKENDS:
         try:
             cap = cv2.VideoCapture(i, api)
-            if cap.isOpened():
+            ok = cap.isOpened()
+            log.info("camera %d via %s: %s", i, "MSMF" if api == cv2.CAP_MSMF else "DSHOW", "opened" if ok else "failed")
+            if ok:
                 return cap
             cap.release()
         except Exception:  # noqa: BLE001
-            pass
+            log.exception("camera %d open", i)
     return None
 
 
@@ -30,6 +32,7 @@ def list_cameras(max_index=6):
         if cap is not None:
             found[str(i)] = f"Camera {i + 1}"
             cap.release()
+    log.info("camera list: %s", found)
     if not found:  # none could be opened (often: another app such as OBS is using it) - still offer the slots
         found = {str(i): f"Camera {i + 1} (not detected - close OBS/other apps using it)" for i in range(3)}
     return found
@@ -60,6 +63,7 @@ class WebcamReceiver(Receiver):
             cap.set(cv2.CAP_PROP_FOURCC, mjpg)  # some drivers only take it after the size
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             fcc = int(cap.get(cv2.CAP_PROP_FOURCC))
+            log.info("camera %d settings: %sx%s fps=%s", self.index, cap.get(3), cap.get(4), cap.get(cv2.CAP_PROP_FPS))
             fmt = "".join(chr((fcc >> 8 * k) & 0xFF) for k in range(4)).strip("\x00 ") or ""
             self.connected = True
             fails = 0
