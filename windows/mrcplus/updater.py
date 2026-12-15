@@ -12,7 +12,7 @@ import zipfile
 
 from .common import log
 
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 REPO = "TimTamno1/MCR"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 UA = {"User-Agent": "MRCPlus-updater", "Accept": "application/vnd.github+json"}
