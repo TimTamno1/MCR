@@ -52,11 +52,15 @@ class WebcamReceiver(Receiver):
             raise ConnectionError("can't open the camera. Close OBS or any other app using it, or pick another camera")
         try:
             w, h = SIZES.get(self.settings.cam_resolution, (1280, 720))
-            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+            mjpg = cv2.VideoWriter_fourcc(*"MJPG")
+            cap.set(cv2.CAP_PROP_FOURCC, mjpg)
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
             cap.set(cv2.CAP_PROP_FPS, int(self.settings.cam_fps))
+            cap.set(cv2.CAP_PROP_FOURCC, mjpg)  # some drivers only take it after the size
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            fcc = int(cap.get(cv2.CAP_PROP_FOURCC))
+            fmt = "".join(chr((fcc >> 8 * k) & 0xFF) for k in range(4)).strip("\x00") or "?"
             self.connected = True
             fails = 0
             while not self.stopped:
@@ -74,7 +78,9 @@ class WebcamReceiver(Receiver):
                              "fps": int(self.settings.cam_fps), "hfov": float(self.settings.webcam_hfov or 70.0)}
                 self.buffer.push((frame, None))
                 self.fps.tick()
-                self.status = f"Receiving from camera {self.index + 1}  {frame.shape[1]}x{frame.shape[0]}  {self.fps.value:.0f} fps"
+                v = self.fps.value
+                hint = "  - slow: add more light, or pick 720p / 30 fps" if 0 < v < 20 else ""
+                self.status = f"Camera {self.index + 1}  {frame.shape[1]}x{frame.shape[0]} {fmt}  {v:.0f} fps{hint}"
         finally:
             cap.release()
             log.info("webcam %d closed", self.index)
