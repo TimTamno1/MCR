@@ -16,7 +16,7 @@ OutputDir=dist
 OutputBaseFilename=MRC+ Setup
 
 UninstallDisplayIcon={app}\MRC+.exe
-Compression=lzma2/ultra64
+Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
