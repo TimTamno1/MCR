@@ -61,6 +61,16 @@ def compose(game, cam, settings):
             game = cv2.flip(game, 0)
         bg, fg, fg_alpha = split_mrc(game)
         size = (bg.shape[1], bg.shape[0])
+        if cam is not None:
+            # the game renders exactly what the calibrated camera sees, so match the camera's shape
+            # instead of cropping the camera to the game frame (that looked like a zoom)
+            ch, cw = cam[0].shape[:2]
+            want = (max(2, round(size[1] * cw / ch)), size[1])
+            if abs(want[0] - size[0]) > 2:
+                size = want
+                bg = cv2.resize(bg, size, interpolation=cv2.INTER_LINEAR)
+                fg = cv2.resize(fg, size, interpolation=cv2.INTER_LINEAR)
+                fg_alpha = cv2.resize(fg_alpha, size, interpolation=cv2.INTER_LINEAR)
     else:
         size = (1280, 720)
         bg = checkerboard(size)

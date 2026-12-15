@@ -72,6 +72,9 @@ class QuestReceiver(Receiver):
                         log.debug("quest decode: %s", e)
                         continue
                     for frame in frames:
+                        if self.size != (frame.width, frame.height, 0):
+                            log.info("game frame %dx%d", frame.width, frame.height)
+                            self.size = (frame.width, frame.height, 0)
                         self.buffer.push(frame.to_ndarray(format="bgr24"))
                         self.fps.tick()
                         self.status = f"Receiving {frame.width}x{frame.height}  {self.fps.value:.0f} fps"
