@@ -55,7 +55,7 @@ class Renderer(threading.Thread):
                 game = quest.buffer.get(max(0.0, -delay)) if quest else None
                 cam = phone.buffer.get(max(0.0, delay)) if phone and s.cam_visible else None
                 if cam is not None and cam[1] is None:  # plain video from the phone
-                    seg_mask = self.core.segmenter.mask
+                    seg_mask = self.core.segmenter.masks.get(max(0.0, delay))  # same delay as the camera
                     if s.bg_mode == "pc" and seg_mask is not None and not self.core.calibrating:
                         cam = (cam[0], seg_mask)
                 if quest:

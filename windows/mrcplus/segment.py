@@ -11,7 +11,7 @@ import time
 import cv2
 import numpy as np
 
-from .common import log
+from .common import TimedBuffer, log
 
 MODELS_DIR = os.path.join(os.path.dirname(__file__), "assets", "models")
 MODELS = {"rvm": "rvm_mobilenetv3_fp32.onnx", "selfie": "selfie_segmentation.onnx"}
@@ -97,6 +97,7 @@ class Segmenter(threading.Thread):
         super().__init__(name="Segmenter", daemon=True)
         self.core = core
         self.mask = None          # latest mask, uint8
+        self.masks = TimedBuffer()  # masks stamped with their camera frame's time, so a delayed camera gets the matching mask
         self.fps = 0.0
         self.ms = 0.0
         self.status = "Off"
@@ -112,6 +113,7 @@ class Segmenter(threading.Thread):
         while True:
             if not self.active():
                 self.mask, self._last_id = None, None
+                self.masks.clear()
                 self.status, self.fps = "Off", 0.0
                 time.sleep(0.1)
                 continue
@@ -128,7 +130,8 @@ class Segmenter(threading.Thread):
                     self._model = None
                     time.sleep(2)
                     continue
-            cam = self.core.phone.buffer.get(0) if self.core.phone else None
+            newest = self.core.phone.buffer.latest() if self.core.phone else None
+            stamp, cam = newest if newest else (None, None)
             if cam is None or cam[1] is not None or id(cam) == self._last_id:  # nothing new, or the phone cut it out
                 time.sleep(0.003)
                 continue
@@ -136,6 +139,8 @@ class Segmenter(threading.Thread):
             t = time.perf_counter()
             try:
                 self.mask = self._model.run(cam[0])
+                self.masks.max_age = self.core.phone.buffer.max_age if self.core.phone else 0.5
+                self.masks.push(self.mask, t=stamp)
             except Exception as e:  # noqa: BLE001
                 log.exception("segmenter run")
                 self.status = f"Error: {str(e).splitlines()[0][:120]}"

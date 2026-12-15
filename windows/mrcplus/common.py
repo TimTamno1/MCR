@@ -14,8 +14,8 @@ class TimedBuffer:
         self._items = deque()
         self.max_age = 0.2
 
-    def push(self, item):
-        now = time.monotonic()
+    def push(self, item, t=None):
+        now = time.monotonic() if t is None else t
         with self._lock:
             self._items.append((now, item))
             while len(self._items) > 1 and now - self._items[0][0] > self.max_age:
@@ -33,6 +33,11 @@ class TimedBuffer:
                 else:
                     break
             return chosen
+
+    def latest(self):
+        """(time, item) of the newest item, or None."""
+        with self._lock:
+            return self._items[-1] if self._items else None
 
     def clear(self):
         with self._lock:
