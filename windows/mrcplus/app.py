@@ -177,7 +177,7 @@ class Core:
         def rx(r):
             if not r:
                 return {"on": False, "status": "Not connected", "ok": False, "connected": False}
-            return {"on": True, "status": r.status, "ok": r.status.startswith(("Receiving", "Camera ")), "connected": r.connected}
+            return {"on": True, "status": r.status, "ok": bool(r.connected and r.buffer.get(0) is not None),  # any camera / game sending pictures right now "connected": r.connected}
         s = self.settings
         return {
             "quest": rx(self.quest), "phone": rx(self.phone),
@@ -255,9 +255,10 @@ class Core:
             webbrowser.open("https://mbf.bsquest.xyz")
         elif name == "headset_resume":
             self.headset.resume()
-        elif name == "update_now":
-            self.updater.apply()
-            threading.Timer(0.5, lambda: os._exit(0)).start()
+        elif name == "update_check":
+            threading.Thread(target=self.updater.check, daemon=True).start()
+        elif name == "update_install":
+            self.updater.install()
         elif name == "list_cameras":
             threading.Thread(target=self._refresh_cameras, daemon=True).start()
         elif name == "calib_start":

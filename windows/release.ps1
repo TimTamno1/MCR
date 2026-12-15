@@ -11,4 +11,9 @@ Copy-Item "READ ME FIRST.txt" "dist\MRC+\" -Force
 $zip = "dist\MRC+ for Windows.zip"; Remove-Item $zip -ErrorAction SilentlyContinue
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory("$PWD\dist\MRC+", "$PWD\$zip", [IO.Compression.CompressionLevel]::Optimal, $true)
-gh release create "v$ver" $zip -R TimTamno1/MCR -t "MRC+ $ver" -n "Download 'MRC+ for Windows.zip', unzip, run MRC+.exe. Installed copies update themselves."
+$iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+if (-not (Test-Path $iscc)) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+& $iscc /Q "/DAppVersion=$ver" installer.iss
+if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
+$notes = if ($args[0]) { $args[0] } else { "Download and run MRC+ Setup.exe. Already installed? Open MRC+ -> Updates -> Check for updates." }
+gh release create "v$ver" "dist\MRC+ Setup.exe" $zip -R TimTamno1/MCR -t "MRC+ $ver" -n $notes

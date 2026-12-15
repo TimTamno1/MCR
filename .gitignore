@@ -11,3 +11,4 @@ __pycache__/
 windows/build/
 windows/dist/
 windows/*.spec
+windows/*.spec

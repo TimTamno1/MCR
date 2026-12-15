@@ -249,7 +249,7 @@ async function poll() {
   try {
     const r = await fetch("/api/state");
     S = await r.json();
-    { const up = S.update || {}; $("update-bar").hidden = !up.ready; if (up.ready) setText("update-text", `MRC+ ${up.latest} is ready (you have ${up.version}).`); }
+    { const up = S.update || {}; $("update-bar").hidden = up.phase !== "available"; if (up.phase === "available") setText("update-text", `MRC+ ${up.latest} is available (you have ${up.version}).`); renderUpdates(up); }
     renderHome(); renderCamera(); renderSetup(); renderCalib();
     dot("dot-quest", rxState(S.quest)); dot("dot-phone", rxState(S.phone));
   } catch (e) { /* app closed */ }
@@ -261,8 +261,24 @@ async function poll() {
   renderMode();
   // first run: start on headset setup until a headset has been set up
   const want = location.hash.slice(1);
-  show(["home", "setup", "calib"].includes(want) ? want : (S.headset.ip ? "home" : "setup"));
+  show(["home", "setup", "calib", "updates"].includes(want) ? want : (S.headset.ip ? "home" : "setup"));
   poll();
 })();
 
-$("update-btn").onclick = () => { setText("update-text", "Updating... MRC+ will reopen by itself."); act("update_now"); };
+$("update-btn").onclick = () => show("updates");
+$("upd-check").onclick = () => act("update_check");
+$("upd-install").onclick = () => act("update_install");
+function renderUpdates(u) {
+  setText("upd-version", u.version);
+  const busy = u.phase === "downloading" || u.phase === "installing";
+  setText("upd-message", u.message || "");
+  $("upd-message").className = "status " + (u.phase === "latest" ? "ok" : u.phase === "error" ? "bad" : u.phase === "idle" ? "" : "mid");
+  const b = $("upd-badge"); b.className = "badge " + (u.phase === "available" ? "mid" : u.phase === "latest" ? "on" : "");
+  setText("upd-badge", u.phase === "available" ? "Update available" : u.phase === "latest" ? "Up to date" : busy ? "Updating" : "");
+  $("upd-bar-wrap").hidden = !busy;
+  $("upd-bar").style.width = (u.phase === "installing" ? 100 : u.progress * 100) + "%";
+  $("upd-install").hidden = u.phase !== "available";
+  $("upd-install").disabled = !u.can_install;
+  $("upd-check").disabled = busy || u.phase === "checking";
+  setText("upd-notes", u.phase === "available" && u.notes ? "What's new:\n" + u.notes : "");
+}

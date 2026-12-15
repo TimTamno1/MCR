@@ -13,6 +13,7 @@
     <button class="nav active" data-page="home"><span class="ico">◉</span>Home</button>
     <button class="nav" data-page="setup"><span class="ico">⌁</span>Headset setup</button>
     <button class="nav" data-page="calib"><span class="ico">◎</span>Calibrate</button>
+      <button class="nav" data-page="updates"><span class="ico">⟳</span>Updates</button>
   </nav>
   <div class="side-status">
     <div class="pill"><i id="dot-headset"></i>Headset</div>
@@ -25,7 +26,7 @@
   <!-- ================= HOME ================= -->
   <section id="page-home" class="page active">
     <header><h1>Home</h1><p>Connect the game and your phone, then add the <b>MRC+ Output</b> window to OBS.</p></header>
-    <div class="card" id="update-bar" hidden style="margin-bottom:14px"><div class="card-h"><span id="update-text"></span><button class="btn primary" id="update-btn">Update now</button></div></div>
+    <div class="card" id="update-bar" hidden style="margin-bottom:14px"><div class="card-h"><span id="update-text"></span><button class="btn primary" id="update-btn">See update</button></div></div>
     <div class="grid2">
       <div class="card">
         <div class="card-h"><h2>Game</h2><span class="badge" id="quest-badge">Off</span></div>
@@ -111,6 +112,21 @@
   </section>
 
   <!-- ================= SETUP ================= -->
+  <section id="page-updates" class="page">
+    <header><h1>Updates</h1><p>Get the newest version of MRC+.</p></header>
+    <div class="card" style="max-width:640px">
+      <div class="card-h"><h2>MRC+ <span id="upd-version"></span></h2><span class="badge" id="upd-badge"></span></div>
+      <p class="status" id="upd-message"></p>
+      <div id="upd-bar-wrap" hidden style="height:10px;border-radius:6px;background:#222838;overflow:hidden;margin:12px 0">
+        <div id="upd-bar" style="height:100%;width:0;background:linear-gradient(90deg,#8b5cf6,#ec4899);transition:width .3s"></div></div>
+      <pre class="muted small" id="upd-notes" style="white-space:pre-wrap;font-family:inherit"></pre>
+      <div class="row">
+        <button class="btn" id="upd-check">Check for updates</button>
+        <button class="btn primary" id="upd-install" hidden>Install update</button>
+      </div>
+    </div>
+  </section>
+
   <section id="page-setup" class="page">
     <header><h1>Headset setup</h1><p>One time per headset. MRC+ gets it ready for mixed reality.</p></header>
     <ol class="stepper" id="stepper">
