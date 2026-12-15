@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")  # fast webcam open on Media Foundation
 import os, sys
 if os.environ.get("MRCPLUS_SELFTEST"):
     out = open(os.environ["MRCPLUS_SELFTEST"], "w")

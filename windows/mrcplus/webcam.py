@@ -55,13 +55,16 @@ class WebcamReceiver(Receiver):
             raise ConnectionError("can't open the camera. Close OBS or any other app using it, or pick another camera")
         try:
             w, h = SIZES.get(self.settings.cam_resolution, (1280, 720))
+            msmf = cap.getBackendName() == "MSMF"
+            log.info("camera %d backend %s, setting %dx%d", self.index, cap.getBackendName(), w, h)
             mjpg = cv2.VideoWriter_fourcc(*"MJPG")
-            cap.set(cv2.CAP_PROP_FOURCC, mjpg)
+            if not msmf:  # Media Foundation picks the compressed format itself; setting it there can hang
+                cap.set(cv2.CAP_PROP_FOURCC, mjpg)
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, w)
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, h)
-            cap.set(cv2.CAP_PROP_FPS, int(self.settings.cam_fps))
-            cap.set(cv2.CAP_PROP_FOURCC, mjpg)  # some drivers only take it after the size
-            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            if not msmf:
+                cap.set(cv2.CAP_PROP_FPS, int(self.settings.cam_fps))
+                cap.set(cv2.CAP_PROP_FOURCC, mjpg)
             fcc = int(cap.get(cv2.CAP_PROP_FOURCC))
             log.info("camera %d settings: %sx%s fps=%s", self.index, cap.get(3), cap.get(4), cap.get(cv2.CAP_PROP_FPS))
             fmt = "".join(chr((fcc >> 8 * k) & 0xFF) for k in range(4)).strip("\x00 ") or ""
