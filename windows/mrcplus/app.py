@@ -177,7 +177,7 @@ class Core:
         def rx(r):
             if not r:
                 return {"on": False, "status": "Not connected", "ok": False, "connected": False}
-            return {"on": True, "status": r.status, "ok": r.status.startswith("Receiving"), "connected": r.connected}
+            return {"on": True, "status": r.status, "ok": r.status.startswith(("Receiving", "Camera ")), "connected": r.connected}
         s = self.settings
         return {
             "quest": rx(self.quest), "phone": rx(self.phone),

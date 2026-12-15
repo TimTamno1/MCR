@@ -14,7 +14,7 @@ import zipfile
 
 from .common import log
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 REPO = "TimTamno1/MCR"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 

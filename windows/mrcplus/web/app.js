@@ -206,7 +206,7 @@ function renderCalib() {
   setText("req-headset-d", hsOk ? (S.headset.ip ? `Connected (${S.headset.ip})` : "Connected") : "Plug it in and finish Headset setup.");
   setText("req-phone-d", phOk ? "Receiving video" : "Connect it on the Home page.");
   $("calib-start").disabled = !(hsOk && phOk);
-  setText("calib-locked", hsOk && phOk ? "" : `Connect the ${!hsOk ? "headset" : ""}${!hsOk && !phOk ? " and " : ""}${!phOk ? "phone" : ""} to start.`);
+  setText("calib-locked", hsOk && phOk ? "" : `Connect the ${!hsOk ? "headset" : ""}${!hsOk && !phOk ? " and " : ""}${!phOk ? "camera" : ""} to start.`);
   $("calib-intro").hidden = c.active;
   $("calib-run").hidden = !c.active || c.solved;
   $("calib-done").hidden = !c.active || !c.solved;
