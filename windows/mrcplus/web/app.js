@@ -249,6 +249,7 @@ async function poll() {
   try {
     const r = await fetch("/api/state");
     S = await r.json();
+    { const up = S.update || {}; $("update-bar").hidden = !up.ready; if (up.ready) setText("update-text", `MRC+ ${up.latest} is ready (you have ${up.version}).`); }
     renderHome(); renderCamera(); renderSetup(); renderCalib();
     dot("dot-quest", rxState(S.quest)); dot("dot-phone", rxState(S.phone));
   } catch (e) { /* app closed */ }
@@ -263,3 +264,5 @@ async function poll() {
   show(["home", "setup", "calib"].includes(want) ? want : (S.headset.ip ? "home" : "setup"));
   poll();
 })();
+
+$("update-btn").onclick = () => { setText("update-text", "Updating... MRC+ will reopen by itself."); act("update_now"); };

@@ -1,0 +1,13 @@
+﻿MRC+  -  mixed reality capture for Beat Saber (Quest 2 / 3 / 3S)
+
+1. Unzip this whole folder somewhere (e.g. Desktop). Don't run it from inside the zip.
+2. Double-click MRC+.exe. (If Windows says "Windows protected your PC": More info -> Run anyway.)
+3. Headset setup page: follow the steps (Developer Mode, plug in, allow USB debugging).
+   It patches/mods Beat Saber and installs the calibration app for you.
+4. Phone: install MRC+ from TestFlight (you need an invite), open it.
+   Home page -> Phone camera -> Wi-Fi (type the IP the phone shows) or USB cable.
+   USB needs the free "Apple Devices" app from the Microsoft Store.
+5. Calibrate page: line the controller up with each outline and pull the trigger.
+   It saves into Beat Saber by itself.
+6. Start Beat Saber, Home -> Game -> Connect.
+7. OBS: add Window Capture -> "MRC+ Output". Game sound plays on the PC (pick the output on the Game card).

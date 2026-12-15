@@ -22,6 +22,7 @@ from .quest import QuestReceiver
 from .segment import Segmenter, available_devices
 from .audio import GameAudio, output_devices
 from .webcam import WebcamReceiver, list_cameras
+from .updater import Updater
 from .settings import DIR, Settings
 
 OUTPUT_WINDOW = "MRC+ Output"
@@ -89,6 +90,7 @@ class Core:
         self.calibrating = False
         self.devices = available_devices()
         self.headset = HeadsetManager(self.settings)
+        self.updater = Updater()
         self.audio = GameAudio(self.settings)
         self.audio_devices = output_devices()
         self.cameras = {}
@@ -183,6 +185,7 @@ class Core:
                          "delay_ms": s.delay_ms, "cam_zoom": s.cam_zoom, "cam_x": s.cam_x, "cam_y": s.cam_y,
                          "cam_mirror": s.cam_mirror, "out_size": s.out_size, "game_flip": s.game_flip,
                          "webcam_index": s.webcam_index, "cameras": self.cameras},
+            "update": self.updater.state(),
             "audio": {"on": s.game_audio, "device": s.audio_device, "volume": s.audio_volume,
                       "devices": self.audio_devices, "status": self.audio.status if s.game_audio else "Off"},
             "render": {"fps": round(self.renderer.fps), "error": self.renderer.error},
@@ -252,6 +255,9 @@ class Core:
             webbrowser.open("https://mbf.bsquest.xyz")
         elif name == "headset_resume":
             self.headset.resume()
+        elif name == "update_now":
+            self.updater.apply()
+            threading.Timer(0.5, lambda: os._exit(0)).start()
         elif name == "list_cameras":
             threading.Thread(target=self._refresh_cameras, daemon=True).start()
         elif name == "calib_start":
