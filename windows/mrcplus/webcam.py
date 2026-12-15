@@ -8,7 +8,7 @@ from .common import Receiver, log
 SIZES = {"720p": (1280, 720), "1080p": (1920, 1080)}
 
 
-BACKENDS = (cv2.CAP_DSHOW, cv2.CAP_MSMF)
+BACKENDS = (cv2.CAP_MSMF, cv2.CAP_DSHOW)  # Media Foundation first: gets compressed (fast) formats; DirectShow as fallback
 
 
 def _open(i):
@@ -60,7 +60,7 @@ class WebcamReceiver(Receiver):
             cap.set(cv2.CAP_PROP_FOURCC, mjpg)  # some drivers only take it after the size
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             fcc = int(cap.get(cv2.CAP_PROP_FOURCC))
-            fmt = "".join(chr((fcc >> 8 * k) & 0xFF) for k in range(4)).strip("\x00") or "?"
+            fmt = "".join(chr((fcc >> 8 * k) & 0xFF) for k in range(4)).strip("\x00 ") or ""
             self.connected = True
             fails = 0
             while not self.stopped:
