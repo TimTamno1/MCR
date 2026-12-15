@@ -8,13 +8,30 @@ from .common import Receiver, log
 SIZES = {"720p": (1280, 720), "1080p": (1920, 1080)}
 
 
+BACKENDS = (cv2.CAP_DSHOW, cv2.CAP_MSMF)
+
+
+def _open(i):
+    for api in BACKENDS:
+        try:
+            cap = cv2.VideoCapture(i, api)
+            if cap.isOpened():
+                return cap
+            cap.release()
+        except Exception:  # noqa: BLE001
+            pass
+    return None
+
+
 def list_cameras(max_index=6):
     found = {}
     for i in range(max_index):
-        cap = cv2.VideoCapture(i, cv2.CAP_DSHOW)
-        if cap.isOpened():
+        cap = _open(i)
+        if cap is not None:
             found[str(i)] = f"Camera {i + 1}"
-        cap.release()
+            cap.release()
+    if not found:  # none could be opened (often: another app such as OBS is using it) - still offer the slots
+        found = {str(i): f"Camera {i + 1} (not detected - close OBS/other apps using it)" for i in range(3)}
     return found
 
 
@@ -30,9 +47,9 @@ class WebcamReceiver(Receiver):
 
     def session(self):
         self.status = f"Opening camera {self.index + 1}..."
-        cap = cv2.VideoCapture(self.index, cv2.CAP_DSHOW)
-        if not cap.isOpened():
-            raise ConnectionError("camera not found or in use by another app")
+        cap = _open(self.index)
+        if cap is None:
+            raise ConnectionError("can't open the camera. Close OBS or any other app using it, or pick another camera")
         try:
             w, h = SIZES.get(self.settings.cam_resolution, (1280, 720))
             cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))

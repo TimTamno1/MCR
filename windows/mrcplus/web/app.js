@@ -96,7 +96,7 @@ function renderHome() {
   if (document.activeElement !== $("cam-mirror")) $("cam-mirror").checked = st.cam_mirror;
   if (document.activeElement !== $("game-flip")) $("game-flip").checked = st.game_flip;
   const wp = $("webcam-pick");
-  const wopts = Object.entries(st.cameras || {}).map(([k, v]) => `<option value="${k}">${v}</option>`).join("") || `<option value="0">Looking for cameras...</option>`;
+  const wopts = Object.entries(st.cameras || {}).map(([k, v]) => `<option value="${k}">${v}</option>`).join("") || `<option value="0">Looking for cameras... (Camera 1)</option>`;
   if (wp.dataset.opts !== wopts) { wp.innerHTML = wopts; wp.dataset.opts = wopts; wp.value = st.webcam_index; }
   const au = S.audio;
   if (document.activeElement !== $("game-audio")) $("game-audio").checked = au.on;

@@ -140,6 +140,7 @@ class Core:
             busy = self.phone.index if isinstance(self.phone, WebcamReceiver) else None
             found = list_cameras()
             if busy is not None:
+                found = {k: v for k, v in found.items() if "not detected" not in v} or found
                 found[str(busy)] = f"Camera {busy + 1}"
             self.cameras = dict(sorted(found.items()))
         except Exception:  # noqa: BLE001
