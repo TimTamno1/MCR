@@ -402,11 +402,23 @@ class CalibrationSession:
         sol["inliers"] = float(keep.mean())
         if sol["inliers"] < 0.6:  # most of the tracking disagrees: don't trust it
             sol["err"] = max(sol["err"], 99.0)
+        # sanity: the controllers must really move, and no real camera has a lens this narrow or wide
+        pos = np.array([np.asarray(p[0], float) for p in poses])
+        move = float(np.linalg.norm(np.ptp(pos, axis=0))) if len(pos) else 0.0
+        warning = ""
+        if move < 0.25:
+            warning = "still_controllers"
+            sol["err"] = max(sol["err"], 99.0)
+        elif not 25.0 <= sol["hfov"] <= 130.0:
+            warning = "bad_lens"
+            sol["err"] = max(sol["err"], 99.0)
         sol["mirrored"], sol["swap"], sol["delay"] = mirror, swap, off
         sol["uv"], sol["groups"] = np.asarray(pixels), np.asarray(groups)
-        log.info("auto calibration: %d points, err %.1f px, delay %.0f ms, swap=%s mirror=%s, hfov %.1f",
-                 len(pixels), sol["err"], off * 1000, swap, mirror, sol["hfov"])
+        log.info("auto calibration: %d points, err %.1f px, delay %.0f ms, swap=%s mirror=%s, hfov %.1f, "
+                 "controllers moved %.2f m, inliers %.0f%% %s",
+                 len(pixels), sol["err"], off * 1000, swap, mirror, sol["hfov"], move, sol["inliers"] * 100, warning)
         with self.lock:
+            self.auto_info["warning"] = warning
             if len(frames) >= 40:
                 self.auto_hyp = (swap, mirror, off)  # settled: later solves only refine the delay
             self.preview = sol
@@ -451,6 +463,12 @@ class CalibrationSession:
             if secs < AUTO_FIRST_SOLVE_S:
                 return f"Tracking... keep moving both hands around slowly ({secs:.0f}/{AUTO_FIRST_SOLVE_S:.0f} s)."
             return "Lining up... keep moving. Make sure you're holding both controllers and both arms are visible."
+        if info.get("warning") == "still_controllers":
+            return ("The controllers are hardly moving in the headset's tracking. Hold both controllers (not just "
+                    "your hands), keep the headset on or awake, and move them around.")
+        if info.get("warning") == "bad_lens":
+            return ("This isn't lining up. Keep both controllers in your hands, stand 1.5-3 m from the camera with "
+                    "your whole upper body in view, and move your hands around.")
         if info.get("coverage", 0) < AUTO_MIN_CELLS:
             return "Move your hands wider: up high, down low and out to both sides."
         if info.get("depth_ratio", 1.0) < AUTO_MIN_DEPTH_RATIO:

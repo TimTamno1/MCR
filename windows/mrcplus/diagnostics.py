@@ -81,6 +81,10 @@ def export(core):
             pid = grab("beatsaber_pid.txt", "shell", "pidof", hs.BS).strip()
             info.append(f"Beat Saber running: {'yes (pid ' + pid + ')' if pid.isdigit() else 'no'}")
             grab("mrcfix_log.txt", "shell", "logcat", "-d", "-s", "MRCFix")
+            # the mod's own log file: the whole session from game start (logcat rolls over)
+            logs2 = "/sdcard/ModData/com.beatgames.beatsaber/logs2"
+            grab("MRCFix.log", "shell", "cat", f"{logs2}/MRCFix.log", timeout=120)
+            grab("MRCFix.1.log", "shell", "cat", f"{logs2}/MRCFix.1.log", timeout=120)
             grab("logcat.txt", "shell", "logcat", "-d", "-t", "40000", timeout=120)
             grab("crashes.txt", "shell", "logcat", "-d", "-b", "crash")
             grab("mods.txt", "shell", "ls", "-la", f"{hs.MODLOADER}/mods", f"{hs.MODLOADER}/libs")

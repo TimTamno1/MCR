@@ -337,6 +337,13 @@ class Core:
             threading.Thread(target=self.calib.start, args=(a.get("mode", "manual"),), daemon=True).start()
         elif name == "calib_stop":
             self.calib.stop()
+        elif name == "test_headset_overlay":  # support/testing: welcome, then "Calibration Complete" 4 s later
+            def run():
+                c = self.calib
+                c._headset_overlay(self.quest, "begin", ("welcome",))
+                time.sleep(4)
+                c._headset_overlay(self.quest, "complete", ("done", "complete"))
+            threading.Thread(target=run, name="OverlayTest", daemon=True).start()
         elif name == "calib_undo":
             self.calib.undo()
         elif name == "calib_restart":
