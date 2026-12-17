@@ -36,6 +36,18 @@ def _download(url, timeout=120):
         return r.read()
 
 
+def bundled_mod_md5():
+    import hashlib
+    with open(os.path.join(ASSETS, "libmrcfix.so"), "rb") as f:
+        return hashlib.md5(f.read()).hexdigest()
+
+
+def headset_mod_md5(serial):
+    code, out = adb("shell", "md5sum", f"{MODLOADER}/mods/libmrcfix.so", serial=serial)
+    parts = out.split()
+    return parts[0].lower() if code == 0 and parts and len(parts[0]) == 32 else None
+
+
 def adb(*args, serial=None, timeout=60):
     cmd = [ADB] + (["-s", serial] if serial else []) + list(args)
     try:
@@ -289,8 +301,7 @@ class HeadsetManager:
         if patched:
             S("mod", "MRC mod", "run")
             try:
-                self._install_mod(serial)
-                S("mod", "MRC mod", "ok", "Installed")
+                S("mod", "MRC mod", "ok", self._install_mod(serial))
             except Exception as e:  # noqa: BLE001
                 S("mod", "MRC mod", "fail", str(e))
 
@@ -333,9 +344,30 @@ class HeadsetManager:
                     f.write(_download(url))
                 adb("push", path, f"{MODLOADER}/libs/{name}", serial=serial)
         adb("shell", f"mkdir -p {MODLOADER}/mods", serial=serial)
+        bundled = bundled_mod_md5()
+        if headset_mod_md5(serial) == bundled:
+            return "Up to date"
         code, out = adb("push", os.path.join(ASSETS, "libmrcfix.so"), f"{MODLOADER}/mods/libmrcfix.so", serial=serial)
         if code != 0:
             raise RuntimeError(out.strip()[-200:])
+        if headset_mod_md5(serial) != bundled:
+            raise RuntimeError("the mod didn't copy over correctly; try Check again")
+        log.info("MRC mod updated on the headset (%s)", bundled)
+        # a running game keeps the old mod loaded until it restarts (old mods = glitchy audio, no video)
+        code, pid = adb("shell", "pidof", BS, serial=serial)
+        if code == 0 and pid.strip().isdigit():
+            try:
+                adb("shell", "am", "force-stop", BS, serial=serial)
+                time.sleep(2)
+                code, out = adb("shell", "cmd", "package", "resolve-activity", "--brief", BS, serial=serial)
+                act = out.strip().splitlines()[-1].strip() if out.strip() else ""
+                if "/" in act:
+                    adb("shell", "am", "start", "-n", act, serial=serial)
+                return "Updated; Beat Saber was restarted to load it"
+            except Exception:  # noqa: BLE001
+                log.exception("restarting Beat Saber after the mod update")
+                return "Updated. Restart Beat Saber to load it"
+        return "Updated"
 
     # ---------- used by calibration ----------
     def run(self, *args, timeout=60):
@@ -353,7 +385,13 @@ class HeadsetManager:
                  "com.oculus.vrpowermanager.prox_close" if on else "com.oculus.vrpowermanager.automation_disable")
 
     def open_app(self, package):
-        self.run("shell", "monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1")
+        # "monkey" silently does nothing on the Quest; start the app's launcher activity directly
+        out = self.run("shell", "cmd", "package", "resolve-activity", "--brief", package)
+        activity = out.strip().splitlines()[-1].strip() if out.strip() else ""
+        if "/" in activity:
+            self.run("shell", "am", "start", "-n", activity)
+        else:
+            self.run("shell", "monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1")
 
     def install_calibration(self, xml_text):
         path = os.path.join(DIR, "mrc.xml")

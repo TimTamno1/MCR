@@ -230,11 +230,25 @@ class Core:
                        "stream": self.phone_info()},
             "headset": dict(self.headset.state(), connected=self.headset.target_serial() is not None),
             "calib": self.calib.state(),
+            "logs_status": getattr(self, "logs_status", ""),
         }
+
+    def _export_logs(self):
+        from . import diagnostics
+        try:
+            path = diagnostics.export(self)
+            self.logs_status = f"Saved to your Desktop: {os.path.basename(path)}. Send that zip file."
+        except Exception as e:  # noqa: BLE001
+            log.exception("saving support logs")
+            self.logs_status = f"Couldn't save the logs: {e}"
 
     def action(self, name, a):
         s = self.settings
-        if name == "quest_connect":
+        if name == "export_logs":
+            if not getattr(self, "logs_status", "").startswith("Saving"):
+                self.logs_status = "Saving logs... (this takes up to a minute)"
+                threading.Thread(target=self._export_logs, name="ExportLogs", daemon=True).start()
+        elif name == "quest_connect":
             self.connect_quest()
         elif name == "quest_disconnect":
             self.disconnect_quest()

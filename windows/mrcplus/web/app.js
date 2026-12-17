@@ -202,7 +202,8 @@ function renderSetup() {
 
 // ---------- calibrate ----------
 const ALIGN_LANDMARKS = [[0, 0.047], [-0.042, 0.015], [0.042, 0.015], [0, 0], [-0.004, -0.108]];
-$("calib-start").onclick = () => { unlockAudio(); resetAlignmentUI(); act("calib_start", { mode: "auto" }); };
+$("save-logs").onclick = () => act("export_logs");
+$("calib-start").onclick =() => { unlockAudio(); resetAlignmentUI(); act("calib_start", { mode: "auto" }); };
 $("calib-start-manual").onclick = () => { unlockAudio(); resetAlignmentUI(); act("calib_start", { mode: "manual" }); };
 $("calib-capture").onclick = () => act("calib_capture", { slot: S && S.calib.expected });
 $("calib-undo").onclick = () => act("calib_undo");
@@ -360,6 +361,12 @@ $("calib-align-size").oninput = (event) => {
     scheduleAlignmentSave();
   };
 }
+function renderLogs() {
+  const st = S.logs_status || "";
+  setText("logs-status", st);
+  $("save-logs").disabled = st.startsWith("Saving");
+}
+
 function renderCalib() {
   const c = S.calib;
   const hsOk = S.headset.connected || !!S.headset.ip, phOk = S.phone.ok;
@@ -450,7 +457,7 @@ async function poll() {
     const r = await fetch("/api/state");
     S = await r.json();
     { const up = S.update || {}; $("update-bar").hidden = up.phase !== "available"; if (up.phase === "available") setText("update-text", `MRC+ ${up.latest} is available (you have ${up.version}).`); renderUpdates(up); }
-    renderHome(); renderCamera(); renderSetup(); renderCalib();
+    renderHome(); renderCamera(); renderSetup(); renderCalib(); renderLogs();
     dot("dot-quest", rxState(S.quest)); dot("dot-phone", rxState(S.phone));
   } catch (e) { /* app closed */ }
   setTimeout(poll, 250);
