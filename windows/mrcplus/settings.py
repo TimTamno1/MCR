@@ -18,6 +18,14 @@ class Settings:
     cam_x: float = 0.0  # offset, fraction of the frame width
     cam_y: float = 0.0  # offset, fraction of the frame height
     cam_mirror: bool = False
+    mrc_x: float = 0.0
+    mrc_y: float = 0.0
+    mrc_z: float = 0.0
+    mrc_yaw: float = 0.0
+    mrc_pitch: float = 0.0
+    mrc_roll: float = 0.0
+    mrc_fov: float = 1.0
+    mrc_model: bool = True
     game_audio: bool = True         # play the game sound on this PC
     audio_device: str = ""          # "" = Windows default output
     audio_volume: float = 1.0

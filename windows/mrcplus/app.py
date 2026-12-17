@@ -5,6 +5,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -18,7 +19,7 @@ from . import compositor
 from .calib_session import CalibrationSession
 from .headset import HeadsetManager
 from .phone import PhoneReceiver
-from .quest import QuestReceiver
+from .quest import MRCPlusStreamReceiver
 from .segment import Segmenter, available_devices
 from .audio import GameAudio, output_devices
 from .webcam import WebcamReceiver, list_cameras
@@ -109,8 +110,31 @@ class Core:
             raise ValueError("Headset not found yet. Do Headset setup first.")
         self.settings.quest_ip = ip
         self.settings.save()
-        self.quest = QuestReceiver(ip, audio=self.audio, delay_fn=lambda: self.settings.delay_ms)
+        stream_ip = ip
+        try:
+            serial = self.headset.target_serial()
+            if serial:
+                self.headset.run("forward", "tcp:28800", "tcp:28800")
+                stream_ip = "127.0.0.1"
+        except Exception as e:  # noqa: BLE001
+            log.info("MRC+ adb forward unavailable, using headset IP: %s", e)
+        self.quest = MRCPlusStreamReceiver(stream_ip, port=28800, audio=self.audio,
+                                           delay_fn=lambda: self.settings.delay_ms,
+                                           activation_ip=ip)
         self.quest.start()
+        quest = self.quest
+
+        def send_initial_adjust():
+            for _ in range(20):
+                if quest.connected:
+                    try:
+                        self.push_mrc_adjust()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return
+                time.sleep(0.25)
+
+        threading.Thread(target=send_initial_adjust, name="MRCAdjust", daemon=True).start()
 
     def disconnect_quest(self):
         if self.quest:
@@ -159,6 +183,12 @@ class Core:
         if self.phone:
             self.phone.send_settings(self.phone_settings())
 
+    def push_mrc_adjust(self):
+        if self.quest and hasattr(self.quest, "send_adjust"):
+            s = self.settings
+            self.quest.send_adjust(s.mrc_x, s.mrc_y, s.mrc_z, s.mrc_yaw, s.mrc_pitch,
+                                   s.mrc_roll, s.mrc_fov, s.mrc_model)
+
     def set_calibrating(self, on):
         """Background removal (phone and PC) is paused while calibrating."""
         if self.calibrating != on:
@@ -183,11 +213,15 @@ class Core:
             "quest": rx(self.quest), "phone": rx(self.phone),
             "settings": {"quest_ip": self.headset.ip or s.quest_ip, "phone_mode": s.phone_mode, "phone_ip": s.phone_ip,
                          "delay_ms": s.delay_ms, "cam_zoom": s.cam_zoom, "cam_x": s.cam_x, "cam_y": s.cam_y,
+                         "mrc_x": s.mrc_x, "mrc_y": s.mrc_y, "mrc_z": s.mrc_z,
+                         "mrc_yaw": s.mrc_yaw, "mrc_pitch": s.mrc_pitch, "mrc_roll": s.mrc_roll,
+                         "mrc_fov": s.mrc_fov, "mrc_model": s.mrc_model,
                          "cam_mirror": s.cam_mirror, "out_size": s.out_size, "game_flip": s.game_flip,
                          "webcam_index": s.webcam_index, "cameras": self.cameras},
             "update": self.updater.state(),
             "audio": {"on": s.game_audio, "device": s.audio_device, "volume": s.audio_volume,
-                      "devices": self.audio_devices, "status": self.audio.status if s.game_audio else "Off"},
+                      "devices": self.audio_devices, "status": self.audio.status if s.game_audio else "Off",
+                      "underruns": self.audio.underruns, "buffer_ms": self.audio.target_ms},
             "render": {"fps": round(self.renderer.fps), "error": self.renderer.error},
             "camera": {"cam_resolution": s.cam_resolution, "cam_fps": s.cam_fps, "cam_bitrate": s.cam_bitrate,
                        "cam_flip": s.cam_flip, "cam_lens": s.cam_lens, "cam_visible": s.cam_visible, "bg_mode": s.bg_mode, "phone_quality": s.phone_quality,
@@ -214,6 +248,14 @@ class Core:
                 value = int(float(value))
             elif key in ("cam_zoom", "cam_x", "cam_y"):
                 value = float(value)
+            elif key in ("mrc_x", "mrc_y", "mrc_z"):
+                value = max(-0.5, min(0.5, float(value)))
+            elif key in ("mrc_yaw", "mrc_pitch", "mrc_roll"):
+                value = max(-90.0, min(90.0, float(value)))
+            elif key == "mrc_fov":
+                value = max(0.3, min(2.5, float(value)))
+            elif key == "mrc_model":
+                value = bool(value)
             elif key in ("cam_mirror", "cam_flip", "game_flip", "cam_visible", "game_audio"):
                 value = bool(value)
             elif key == "cam_fps":
@@ -237,15 +279,27 @@ class Core:
             elif key == "pc_device":
                 if value not in self.devices:
                     raise ValueError("that device isn't available on this PC")
-            elif key != "out_size":
+            elif key not in ("out_size", "mrc_x", "mrc_y", "mrc_z", "mrc_yaw",
+                             "mrc_pitch", "mrc_roll", "mrc_fov", "mrc_model"):
                 raise ValueError(f"unknown setting {key}")
             setattr(s, key, value)
             s.save()
             if key in ("cam_resolution", "cam_fps", "cam_bitrate", "cam_flip", "cam_lens", "bg_mode", "phone_quality"):
                 self.push_phone_settings()
+            if key.startswith("mrc_"):
+                self.push_mrc_adjust()
         elif name == "reset_camera":
             s.cam_zoom, s.cam_x, s.cam_y = 1.0, 0.0, 0.0
             s.save()
+        elif name == "reset_mrc_camera":
+            s.mrc_x, s.mrc_y, s.mrc_z = 0.0, 0.0, 0.0
+            s.mrc_yaw, s.mrc_pitch, s.mrc_roll = 0.0, 0.0, 0.0
+            s.mrc_fov, s.mrc_model = 1.0, True
+            s.save()
+            self.push_mrc_adjust()
+        elif name == "save_mrc_calibration":
+            if self.quest and hasattr(self.quest, "send_save_calibration"):
+                self.quest.send_save_calibration()
         elif name == "headset_select":
             self.headset.select(a["serial"])
         elif name == "headset_recheck":
@@ -262,17 +316,23 @@ class Core:
         elif name == "list_cameras":
             threading.Thread(target=self._refresh_cameras, daemon=True).start()
         elif name == "calib_start":
-            if self.headset.target_serial() is None:
-                raise ValueError("Connect the headset first (Headset setup)")
             if self.camera_frame() is None:
                 raise ValueError("Connect the phone camera first (Home)")
-            threading.Thread(target=self.calib.start, daemon=True).start()
+            if self.quest is None or not self.quest.is_alive():
+                self.connect_quest()
+            threading.Thread(target=self.calib.start, args=(a.get("mode", "manual"),), daemon=True).start()
         elif name == "calib_stop":
             self.calib.stop()
         elif name == "calib_undo":
             self.calib.undo()
         elif name == "calib_restart":
             self.calib.restart_points()
+        elif name == "calib_capture":
+            self.calib.capture(a.get("slot"))
+        elif name == "calib_align":
+            self.calib.set_alignment(a.get("index"), a.get("center"), a.get("scale"))
+        elif name == "calib_solve":
+            self.calib.solve_and_save()
         elif name == "calib_save":
             threading.Thread(target=self.calib.save, daemon=True).start()
         elif name == "launch_beat_saber":
@@ -323,6 +383,14 @@ def make_handler(core, heartbeat):
                 self._send(200, json.dumps(core.state()).encode(), "application/json")
             elif path == "/api/ping":
                 self._send(200, b"mrcplus", "text/plain")
+            elif path.startswith("/api/calibration-snapshot/"):
+                try:
+                    index = int(path.rsplit("/", 1)[1])
+                except ValueError:
+                    index = -1
+                snapshot = core.calib.snapshot(index)
+                self._send(200 if snapshot else 404, snapshot or b"not found",
+                           "image/jpeg" if snapshot else "text/plain")
             elif path.startswith("/stream/"):
                 self._mjpeg(path.rsplit("/", 1)[1])
             else:
@@ -400,19 +468,33 @@ def main():
         ctypes.windll.winmm.timeBeginPeriod(1)
     except Exception:  # noqa: BLE001
         pass
-    url = f"http://127.0.0.1:{PORT}/"
-    try:  # already running? just show its window
-        with urllib.request.urlopen(url + "api/ping", timeout=1) as r:
-            if r.read() == b"mrcplus":
-                open_ui(url)
-                return
-    except OSError:
-        pass
+    if sys.stderr:  # started with python.exe (console): also log there
+        logging.getLogger().addHandler(logging.StreamHandler())
+    # Windows (Hyper-V/WSL) can reserve port ranges that change on reboot, so fall back to other ports
+    ports = [PORT, 18750, 38750, 48750, 8750]
+    for p in ports:  # already running? just show its window
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{p}/api/ping", timeout=0.5) as r:
+                if r.read() == b"mrcplus":
+                    open_ui(f"http://127.0.0.1:{p}/")
+                    return
+        except OSError:
+            pass
 
     log.info("MRC+ starting")
     core = Core()
     heartbeat = [time.monotonic() + 30]  # give the window time to open
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(core, heartbeat))
+    server = None
+    for p in ports:
+        try:
+            server = ThreadingHTTPServer(("127.0.0.1", p), make_handler(core, heartbeat))
+            break
+        except OSError as e:
+            log.warning("UI port %d unavailable (%s)", p, e)
+    if server is None:
+        raise SystemExit("MRC+: no usable UI port")
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    log.info("UI at %s", url)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="Web", daemon=True).start()
     open_ui(url)

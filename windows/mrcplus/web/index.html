@@ -71,6 +71,24 @@
           <input type="range" min="-0.5" max="0.5" step="0.005" data-key="cam_y"></label>
         <label class="toggle"><input type="checkbox" id="cam-mirror"><span></span>Mirror camera</label>
         <div class="sep"></div>
+        <div class="card-h" style="padding:0;margin-bottom:8px"><h2>Quest camera fine-tune</h2><button class="btn ghost small" id="reset-mrc-cam">Reset</button></div>
+        <label class="slider"><span>Forward / back <em id="v-mrc_z"></em></span>
+          <input type="range" min="-0.5" max="0.5" step="0.005" data-key="mrc_z"></label>
+        <label class="slider"><span>Left / right <em id="v-mrc_x"></em></span>
+          <input type="range" min="-0.5" max="0.5" step="0.005" data-key="mrc_x"></label>
+        <label class="slider"><span>Down / up <em id="v-mrc_y"></em></span>
+          <input type="range" min="-0.5" max="0.5" step="0.005" data-key="mrc_y"></label>
+        <label class="slider"><span>Yaw <em id="v-mrc_yaw"></em></span>
+          <input type="range" min="-90" max="90" step="1" data-key="mrc_yaw"></label>
+        <label class="slider"><span>Pitch <em id="v-mrc_pitch"></em></span>
+          <input type="range" min="-90" max="90" step="1" data-key="mrc_pitch"></label>
+        <label class="slider"><span>Roll <em id="v-mrc_roll"></em></span>
+          <input type="range" min="-90" max="90" step="1" data-key="mrc_roll"></label>
+        <label class="slider"><span>Zoom <em id="v-mrc_fov"></em></span>
+          <input type="range" min="0.3" max="2.5" step="0.01" data-key="mrc_fov"></label>
+        <label class="toggle"><input type="checkbox" id="mrc-model"><span></span>Show camera model</label>
+        <button class="btn primary small" id="save-mrc-calibration" style="margin-top:10px">Save fine-tune</button>
+        <div class="sep"></div>
         <label class="field">Output size
           <select id="out-size" class="input"><option>1920x1080</option><option>1280x720</option><option>2560x1440</option></select></label>
         <p class="hint">After calibrating, leave zoom and move at their defaults.</p>
@@ -168,31 +186,49 @@
   <section id="page-calib" class="page">
     <header><h1>Calibrate</h1><p>Teach the game exactly where your camera is, so you line up with the sabers.</p></header>
     <div class="calib">
-      <div class="video big"><img id="calib-cam" alt=""><div class="flash" id="flash"></div></div>
+      <div class="video big" id="calib-live-wrap"><img id="calib-cam" alt=""></div>
+      <div class="video big calib-snapshot-wrap" id="calib-snapshot-wrap" hidden>
+        <img id="calib-snapshot" alt="Captured calibration photo">
+        <canvas id="calib-align-canvas"></canvas>
+      </div>
       <div class="card calib-panel" id="calib-panel">
         <div id="calib-intro">
           <h2>Before you start</h2>
           <ul class="checks req">
-            <li><span class="ci" id="req-headset"></span><div><div class="cl">Headset connected</div><div class="cd" id="req-headset-d">Plug it in and finish Headset setup.</div></div></li>
+            <li><span class="ci" id="req-headset"></span><div><div class="cl">Headset configured</div><div class="cd" id="req-headset-d">Plug it in and finish Headset setup.</div></div></li>
             <li><span class="ci" id="req-phone"></span><div><div class="cl">Camera connected</div><div class="cd" id="req-phone-d">Connect it on the Home page.</div></div></li>
           </ul>
           <ul class="list">
-            <li>Put the phone where it will stay while you stream. It must not move afterwards.</li>
-            <li>You'll watch this screen while you hold the controller. MRC+ stops the headset sleeping, so <b>hold the headset in your other hand</b> pointing at the controller, or stand it on a chair facing you, so it can still track the controller.</li>
+            <li>Keep the camera fixed. Wear the headset in passthrough so you can see this screen.</li>
+            <li><b>Auto:</b> MRC+ tracks your arms. Hold the controllers, move your hands around and pause for a second now and then. It finishes by itself.</li>
+            <li><b>Manual:</b> put the top of your right controller on 10 red crosshairs and pull the trigger at each one.</li>
           </ul>
-          <button class="btn primary wide" id="calib-start" disabled>Start calibration</button>
+          <button class="btn primary wide" id="calib-start" disabled>Auto calibrate (recommended)</button>
+          <button class="btn wide" id="calib-start-manual" disabled style="margin-top:8px">Manual (10 points)</button>
           <p class="hint" id="calib-locked" style="margin-top:8px">Connect the headset and phone to start.</p>
         </div>
         <div id="calib-run" hidden>
           <div class="conn" id="calib-conn"></div>
-          <div class="target-title" id="calib-title">Target 1 of 9</div>
-          <div class="distance" id="calib-distance"></div>
+          <div id="calib-capture-panel">
+            <div class="target-title" id="calib-title">Capture the near pose</div>
+            <div class="distance" id="calib-distance"></div>
             <p class="instr" id="calib-howto"></p>
-          <p class="instr">Hold the <b>right controller</b> so its front (by the trigger) is in the middle of the <b>white circle</b>, then <b>pull the trigger</b>.</p>
-          <div class="dots" id="calib-dots"></div>
-          <p class="warn" id="calib-msg"></p>
+            <p class="status" id="calib-capture-progress"></p>
+            <button class="btn primary wide" id="calib-capture" disabled>Capture near photo</button>
+            <p class="warn" id="calib-capture-msg"></p>
+          </div>
+          <div id="calib-align-panel" hidden>
+            <div class="target-title">Align the controller outlines</div>
+            <div class="sample-tabs" id="calib-sample-tabs"></div>
+            <p class="instr">Drag the outline over the controller. Use the size slider to match it, then repeat for each photo.</p>
+            <label class="field">Outline size
+              <input id="calib-align-size" class="input" type="range" min="20" max="2500" step="1">
+            </label>
+            <p class="warn" id="calib-align-msg"></p>
+            <button class="btn primary wide" id="calib-solve">Save calibration</button>
+          </div>
           <div class="row">
-            <button class="btn" id="calib-undo">Undo (B)</button>
+            <button class="btn" id="calib-undo">Undo last photo</button>
             <button class="btn ghost" id="calib-restart">Start over</button>
             <button class="btn ghost" id="calib-cancel">Cancel</button>
           </div>

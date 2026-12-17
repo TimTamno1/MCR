@@ -125,6 +125,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
 /* calibration */
 .calib { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
 .video.big { aspect-ratio: 16/9; }
+.calib-snapshot-wrap img { position: absolute; inset: 0; }
+.calib-snapshot-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.calib-snapshot-wrap canvas.dragging { cursor: grabbing; }
 .flash { position: absolute; inset: 0; background: radial-gradient(circle, rgba(34,197,94,.35), transparent 70%); opacity: 0; pointer-events: none; transition: opacity .4s; }
 .flash.go { opacity: 1; transition: none; }
 .list { padding-left: 18px; color: #c4cad9; } .list li { margin-bottom: 8px; }
@@ -132,6 +135,9 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
 .target-title { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; }
 .distance { color: #fbbf24; font-weight: 600; margin: 2px 0 10px; }
 .instr { color: #c4cad9; }
+.sample-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+.sample-tabs button { border: 1px solid var(--line); background: #11141c; color: #c4cad9; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+.sample-tabs button.on { border-color: var(--accent); color: #fff; background: rgba(139,92,246,.14); }
 .dots { display: flex; gap: 7px; margin: 14px 0; flex-wrap: wrap; }
 .dots span { width: 22px; height: 6px; border-radius: 6px; background: #2a3144; }
 .dots span.done { background: var(--ok); } .dots span.cur { background: linear-gradient(90deg, var(--accent), var(--accent2)); }

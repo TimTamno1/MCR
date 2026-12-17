@@ -2,7 +2,10 @@
 const $ = (id) => document.getElementById(id);
 let S = null;              // latest state from the app
 let page = "home";
-let lastCaptures = 0, lastSolved = false;
+let lastSampleCount = 0, lastSaved = false;
+let calibAlignIndex = 0, alignmentLoadedIndex = -1;
+let alignCenter = null, alignScale = 0, alignDragging = false, alignDirty = false, alignSaveTimer = null;
+let alignDragOffset = [0, 0];
 let audio = null;
 
 // ---------- helpers ----------
@@ -10,8 +13,9 @@ async function act(name, args = {}) {
   try {
     const r = await fetch("/api/" + name, { method: "POST", body: JSON.stringify(args) });
     const j = await r.json();
-    if (!j.ok) toast(j.error || "Something went wrong");
-  } catch (e) { toast("MRC+ isn't responding"); }
+    if (!j.ok) { toast(j.error || "Something went wrong"); return null; }
+    return j;
+  } catch (e) { toast("MRC+ isn't responding"); return null; }
 }
 function toast(text) {
   const t = $("toast"); t.textContent = text; t.classList.add("show");
@@ -56,6 +60,9 @@ function renderMode() {
 $("quest-btn").onclick = () => act(S && S.quest.on ? "quest_disconnect" : "quest_connect");
 $("phone-btn").onclick = () => act(S && S.phone.on ? "phone_disconnect" : "phone_connect", { mode: phoneMode, ip: phoneMode === "webcam" ? $("webcam-pick").value : $("phone-ip").value });
 $("reset-cam").onclick = () => act("reset_camera");
+$("reset-mrc-cam").onclick = () => act("reset_mrc_camera");
+$("save-mrc-calibration").onclick = () => act("save_mrc_calibration");
+$("mrc-model").onchange = (e) => act("set", { key: "mrc_model", value: e.target.checked });
 $("game-audio").onchange = (e) => act("set", { key: "game_audio", value: e.target.checked });
 $("audio-device").onchange = (e) => act("set", { key: "audio_device", value: e.target.value });
 { let t = null; $("audio-volume").oninput = (e) => { setText("v-audio_volume", Math.round(e.target.value * 100) + "%");
@@ -65,7 +72,10 @@ $("cam-mirror").onchange = (e) => act("set", { key: "cam_mirror", value: e.targe
 $("out-size").onchange = (e) => act("set", { key: "out_size", value: e.target.value });
 
 const fmt = { cam_bitrate: (v) => `${v} Mbps`, delay_ms: (v) => `${v > 0 ? "+" : ""}${v} ms`, cam_zoom: (v) => `${(+v).toFixed(2)}×`,
-              cam_x: (v) => `${(+v * 100).toFixed(1)}%`, cam_y: (v) => `${(+v * 100).toFixed(1)}%` };
+              cam_x: (v) => `${(+v * 100).toFixed(1)}%`, cam_y: (v) => `${(+v * 100).toFixed(1)}%`,
+              mrc_x: (v) => `${(+v * 100).toFixed(1)} cm`, mrc_y: (v) => `${(+v * 100).toFixed(1)} cm`,
+              mrc_z: (v) => `${(+v * 100).toFixed(1)} cm`, mrc_yaw: (v) => `${v}°`,
+              mrc_pitch: (v) => `${v}°`, mrc_roll: (v) => `${v}°`, mrc_fov: (v) => `${(+v).toFixed(2)}×` };
 document.querySelectorAll("input[type=range][data-key]").forEach((r) => {
   let timer = null;
   r.oninput = () => {
@@ -94,6 +104,7 @@ function renderHome() {
     setText("v-" + r.dataset.key, fmt[r.dataset.key](r.value));
   });
   if (document.activeElement !== $("cam-mirror")) $("cam-mirror").checked = st.cam_mirror;
+  if (document.activeElement !== $("mrc-model")) $("mrc-model").checked = st.mrc_model;
   if (document.activeElement !== $("game-flip")) $("game-flip").checked = st.game_flip;
   const wp = $("webcam-pick");
   const wopts = Object.entries(st.cameras || {}).map(([k, v]) => `<option value="${k}">${v}</option>`).join("") || `<option value="0">Looking for cameras... (Camera 1)</option>`;
@@ -190,49 +201,238 @@ function renderSetup() {
 }
 
 // ---------- calibrate ----------
-$("calib-start").onclick = () => { unlockAudio(); lastCaptures = 0; lastSolved = false; act("calib_start"); };
+const ALIGN_LANDMARKS = [[0, 0.047], [-0.042, 0.015], [0.042, 0.015], [0, 0], [-0.004, -0.108]];
+$("calib-start").onclick = () => { unlockAudio(); resetAlignmentUI(); act("calib_start", { mode: "auto" }); };
+$("calib-start-manual").onclick = () => { unlockAudio(); resetAlignmentUI(); act("calib_start", { mode: "manual" }); };
+$("calib-capture").onclick = () => act("calib_capture", { slot: S && S.calib.expected });
 $("calib-undo").onclick = () => act("calib_undo");
-$("calib-restart").onclick = () => act("calib_restart");
-$("calib-again").onclick = () => act("calib_restart");
+$("calib-restart").onclick = () => { resetAlignmentUI(); act("calib_restart"); };
+$("calib-again").onclick = () => { resetAlignmentUI(); act("calib_restart"); };
 $("calib-cancel").onclick = () => act("calib_stop");
+$("calib-solve").onclick = async () => {
+  if (await commitAlignment()) await act("calib_solve");
+};
 $("calib-save").onclick = () => act("calib_save");
 $("calib-launch").onclick = () => act("launch_beat_saber");
 
+function canvasPoint(event) {
+  const canvas = $("calib-align-canvas"), rect = canvas.getBoundingClientRect();
+  return [
+    Math.max(0, Math.min(canvas.width - 1, (event.clientX - rect.left) * canvas.width / rect.width)),
+    Math.max(0, Math.min(canvas.height - 1, (event.clientY - rect.top) * canvas.height / rect.height))
+  ];
+}
+function drawAlignmentOutline() {
+  const canvas = $("calib-align-canvas");
+  if (!canvas.width || !alignCenter || !alignScale) return;
+  const ctx = canvas.getContext("2d"), [cx, cy] = alignCenter;
+  const px = (x, y) => [cx + x * alignScale, cy - y * alignScale];
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.lineWidth = Math.max(2, canvas.width / 640);
+  ctx.strokeStyle = "#fff";
+  ctx.shadowColor = "#8b5cf6";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.ellipse(...px(0, 0.015), 0.042 * alignScale, 0.032 * alignScale, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  const grip = [[-0.024, 0], [-0.020, -0.050], [-0.016, -0.095], [-0.004, -0.108],
+    [0.010, -0.104], [0.017, -0.090], [0.021, -0.045], [0.026, 0]];
+  ctx.beginPath();
+  grip.forEach(([x, y], i) => { const p = px(x, y); if (i) ctx.lineTo(...p); else ctx.moveTo(...p); });
+  ctx.closePath();
+  ctx.stroke();
+  for (const [x, y, rx, ry] of [[0.010, 0.022, 0.012, 0.012], [-0.016, 0.030, 0.007, 0.007], [-0.012, 0.008, 0.007, 0.007]]) {
+    ctx.beginPath();
+    ctx.ellipse(...px(x, y), rx * alignScale, ry * alignScale, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "#fbbf24";
+  ctx.beginPath();
+  ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy);
+  ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8);
+  ctx.stroke();
+  for (const [x, y] of ALIGN_LANDMARKS) {
+    const p = px(x, y);
+    ctx.fillStyle = "#34d399";
+    ctx.beginPath(); ctx.arc(p[0], p[1], Math.max(3, canvas.width / 320), 0, Math.PI * 2); ctx.fill();
+  }
+}
+function loadAlignmentSample(index) {
+  const sample = S && S.calib.samples[index];
+  if (!sample) return;
+  if (alignmentLoadedIndex !== index) {
+    calibAlignIndex = index;
+    alignmentLoadedIndex = index;
+    alignCenter = [...sample.center];
+    alignScale = sample.scale;
+    alignDirty = false;
+    const image = $("calib-snapshot");
+    image.onload = () => {
+      if (alignmentLoadedIndex !== index) return;
+      const canvas = $("calib-align-canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      $("calib-align-size").value = alignScale;
+      drawAlignmentOutline();
+    };
+    image.src = `/api/calibration-snapshot/${index}?${Date.now()}`;
+  } else {
+    $("calib-align-size").value = alignScale;
+    drawAlignmentOutline();
+  }
+}
+async function commitAlignment() {
+  clearTimeout(alignSaveTimer);
+  if (!alignCenter || !alignScale || !S || !S.calib.samples[calibAlignIndex]) return false;
+  if (!alignDirty) return true;
+  const result = await act("calib_align", {
+    index: calibAlignIndex, center: alignCenter, scale: alignScale
+  });
+  if (result) alignDirty = false;
+  return !!result;
+}
+function scheduleAlignmentSave() {
+  clearTimeout(alignSaveTimer);
+  alignSaveTimer = setTimeout(() => commitAlignment(), 250);
+}
+function resetAlignmentUI() {
+  lastSampleCount = 0;
+  lastSaved = false;
+  calibAlignIndex = 0;
+  alignmentLoadedIndex = -1;
+  alignCenter = null;
+  alignScale = 0;
+  alignDirty = false;
+}
+function selectAlignment(index) {
+  commitAlignment().then((ok) => {
+    if (!ok) return;
+    calibAlignIndex = index;
+    alignmentLoadedIndex = -1;
+    renderCalib();
+  });
+}
+$("calib-sample-tabs").onclick = (event) => {
+  const button = event.target.closest("button[data-index]");
+  if (button) selectAlignment(Number(button.dataset.index));
+};
+$("calib-align-size").oninput = (event) => {
+  alignScale = Number(event.target.value);
+  alignDirty = true;
+  drawAlignmentOutline();
+  scheduleAlignmentSave();
+};
+{
+  const canvas = $("calib-align-canvas");
+  canvas.onpointerdown = (event) => {
+    if (!canvas.width) return;
+    alignDragging = true;
+    alignDirty = true;
+    canvas.classList.add("dragging");
+    canvas.setPointerCapture(event.pointerId);
+    const point = canvasPoint(event);
+    const dx = alignCenter[0] - point[0], dy = alignCenter[1] - point[1];
+    const inside = Math.abs(dx) < alignScale * 0.06 && dy > -alignScale * 0.13 && dy < alignScale * 0.06;
+    alignDragOffset = inside ? [dx, dy] : [0, 0];
+    alignCenter = [point[0] + alignDragOffset[0], point[1] + alignDragOffset[1]];
+    drawAlignmentOutline();
+  };
+  canvas.onpointermove = (event) => {
+    if (!alignDragging) return;
+    const point = canvasPoint(event);
+    alignCenter = [point[0] + alignDragOffset[0], point[1] + alignDragOffset[1]];
+    drawAlignmentOutline();
+  };
+  const endDrag = () => {
+    if (!alignDragging) return;
+    alignDragging = false;
+    canvas.classList.remove("dragging");
+    scheduleAlignmentSave();
+  };
+  canvas.onpointerup = endDrag;
+  canvas.onpointercancel = endDrag;
+  canvas.onwheel = (event) => {
+    event.preventDefault();
+    alignScale = Math.max(20, Math.min(2500, alignScale * (event.deltaY < 0 ? 1.04 : 0.96)));
+    $("calib-align-size").value = alignScale;
+    drawAlignmentOutline();
+    scheduleAlignmentSave();
+  };
+}
 function renderCalib() {
   const c = S.calib;
-  const hsOk = S.headset.connected, phOk = S.phone.ok;
+  const hsOk = S.headset.connected || !!S.headset.ip, phOk = S.phone.ok;
   $("req-headset").className = "ci " + (hsOk ? "ok" : "off");
   $("req-phone").className = "ci " + (phOk ? "ok" : "off");
-  setText("req-headset-d", hsOk ? (S.headset.ip ? `Connected (${S.headset.ip})` : "Connected") : "Plug it in and finish Headset setup.");
+  setText("req-headset-d", S.headset.connected ? `Connected (${S.headset.ip})`
+    : S.headset.ip ? `Saved Quest IP ${S.headset.ip}; MRC+ will connect over Wi-Fi.` : "Plug it in and finish Headset setup.");
   setText("req-phone-d", phOk ? "Receiving video" : "Connect it on the Home page.");
   $("calib-start").disabled = !(hsOk && phOk);
+  $("calib-start-manual").disabled = !(hsOk && phOk);
   setText("calib-locked", hsOk && phOk ? "" : `Connect the ${!hsOk ? "headset" : ""}${!hsOk && !phOk ? " and " : ""}${!phOk ? "camera" : ""} to start.`);
   $("calib-intro").hidden = c.active;
-  $("calib-run").hidden = !c.active || c.solved;
-  $("calib-done").hidden = !c.active || !c.solved;
-  if (!c.active) { lastCaptures = c.captures; return; }
+  const phase = c.phase || "capture";
+  $("calib-run").hidden = !c.active || phase === "done";
+  $("calib-done").hidden = !c.active || phase !== "done";
+  $("calib-capture-panel").hidden = phase !== "capture";
+  $("calib-align-panel").hidden = phase !== "align";
+  $("calib-live-wrap").hidden = phase === "align";
+  $("calib-snapshot-wrap").hidden = phase !== "align";
+  if (!c.active) { lastSampleCount = 0; return; }
 
-  if (c.captures > lastCaptures) {
+  const samples = c.samples || [];
+  if (samples.length > lastSampleCount) {
     beep();
-    const f = $("flash"); f.classList.add("go"); setTimeout(() => f.classList.remove("go"), 60);
+    if (phase === "align") {
+      calibAlignIndex = samples.length - 1;
+      alignmentLoadedIndex = -1;
+    }
+  } else if (samples.length < lastSampleCount) {
+    calibAlignIndex = Math.min(calibAlignIndex, Math.max(0, samples.length - 1));
+    alignmentLoadedIndex = -1;
   }
-  lastCaptures = c.captures;
+  lastSampleCount = samples.length;
   const complete = !!(c.saved && c.saved.ok === true);
-  if (complete && !lastSolved) chime();
-  lastSolved = complete;
-
+  if (complete && !lastSaved) chime();
+  lastSaved = complete;
   const conn = c.connected
-    ? `<i class="${c.right_tracked ? "on" : "mid"}"></i>Calibration app connected · right controller ${c.right_tracked ? "tracked" : "NOT tracked"}`
-    : `<span class="spinner"></span>${c.client_status || "Opening the calibration app on the headset…"}`;
+    ? `<i class="${c.right_tracked ? "on" : "mid"}"></i>MRC+ mod connected · right controller ${c.right_tracked ? "tracked" : "NOT tracked"}`
+    : `<span class="spinner"></span>${c.client_status || "Connecting to the MRC+ mod…"}`
   if ($("calib-conn").innerHTML !== conn) $("calib-conn").innerHTML = conn;
-  setText("calib-title", `Target ${Math.min(c.idx + 1, c.total)} of ${c.total}`);
-  setText("calib-distance", c.distance);
-  setText("calib-howto", `Hold your right ${c.controller} upright, facing the phone, so it fills the outline on screen (the cross marks the middle). Then pull the trigger.`);
-  setText("calib-msg", c.message || "");
-  const dots = Array.from({ length: c.total }, (_, i) => `<span class="${i < c.idx ? "done" : i === c.idx ? "cur" : ""}"></span>`).join("");
-  if ($("calib-dots").innerHTML !== dots) $("calib-dots").innerHTML = dots;
 
-  if (c.solved) {
+  $("calib-capture").hidden = c.mode === "auto";
+  $("calib-undo").hidden = c.mode === "auto";
+  if (phase === "capture" && c.mode === "auto") {
+    const a = c.auto || {};
+    setText("calib-title", "Auto calibration");
+    setText("calib-distance", a.message || "Starting arm tracking…");
+    setText("calib-howto", `Hold both controllers and stand in view, then just keep moving your hands around slowly: up, down, side to side. No need to stop. Orange lines are your tracked arms. After a few seconds green circles show where MRC+ thinks the controllers are; they snap onto your hands as it learns, and it finishes by itself.`);
+    setText("calib-capture-progress", `Tracked ${Math.round(a.seconds || 0)} s · ${a.points || 0} points · ${a.coverage || 0}/${a.coverage_needed} areas of the picture` +
+      (c.err != null && c.previewing ? ` · accuracy ${c.err} px` : ""));
+    setText("calib-capture-msg", c.message || "");
+  } else if (phase === "capture") {
+    setText("calib-title", `Target ${Math.min(c.points + 1, c.points_total)} of ${c.points_total}`);
+    setText("calib-distance", c.target_distance || "");
+    setText("calib-howto", `Put the top of your right controller (the thumbstick) exactly on the red crosshair in the picture, hold still and pull the trigger. Aim with the same part every time.` +
+      (c.previewing ? ` The green circle shows where MRC+ thinks the controller is. It gets more accurate with each point.` : ""));
+    setText("calib-capture-progress", c.points ? `${c.points} point${c.points > 1 ? "s" : ""} captured` + (c.err != null && c.previewing ? ` · accuracy so far ${c.err} px` : "") : "");
+    setText("calib-capture", "Capture point");
+    $("calib-capture").disabled = !c.right_tracked;
+    setText("calib-capture-msg", c.message || "");
+  } else if (phase === "align") {
+    setText("calib-align-msg", c.message || "Drag the outline over the controller. Match its size with the slider or mouse wheel.");
+    $("calib-solve").disabled = !samples.length || samples.some((sample) => !sample.aligned);
+    $("calib-solve").textContent = samples.length > 2 ? "Solve and save calibration" : "Save calibration";
+    if (calibAlignIndex >= samples.length) calibAlignIndex = Math.max(0, samples.length - 1);
+    const tabs = samples.map((sample, index) =>
+      `<button class="${index === calibAlignIndex ? "on" : ""}" data-index="${index}">${sample.label}${sample.aligned ? " ✓" : ""}</button>`
+    ).join("");
+    if ($("calib-sample-tabs").innerHTML !== tabs) $("calib-sample-tabs").innerHTML = tabs;
+    loadAlignmentSample(calibAlignIndex);
+  }
+
+  if (phase === "done") {
     const q = $("calib-quality"); q.className = "result-badge " + c.quality; setText("calib-quality", c.quality.toUpperCase());
     setText("calib-result", `Accuracy ${c.err} px · lens ${c.hfov}° wide · camera at ${c.camera.join(", ")} m`);
     const sv = $("calib-saved"), done = c.saved && c.saved.ok === true, failed = c.saved && c.saved.ok === false;
