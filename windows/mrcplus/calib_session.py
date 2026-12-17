@@ -73,6 +73,7 @@ class CalibrationSession:
         self.auto_kp = None                      # auto: latest body keypoints, for the overlay
         self.auto_hyp = None                     # auto: (swap, mirror) once it's clear which fits
         self.auto_info = {}
+        self._auto_triggered = None              # auto: time the trigger started the capture
 
     # ---------- actions ----------
     def start(self, mode="manual"):
@@ -105,7 +106,11 @@ class CalibrationSession:
             log.exception("calibration: couldn't keep the headset awake")
             with self.lock:
                 self.message = f"Couldn't keep the headset awake ({e})."
-        log.info("calibration start: receiver=%s", bool(client))
+        # (re)enter the in-headset calibration screen. The event loop only does this when the stream connects,
+        # so a second run (Try again) after a finished calibration must send it here.
+        if getattr(self, "_overlay_step", None) != "begin" and client is not None and client.connected:
+            threading.Thread(target=self._show_camera_model, args=(client,), daemon=True).start()
+        log.info("calibration start (%s): receiver=%s", self.mode, bool(client))
 
     def stop(self):
         with self.lock:
@@ -121,13 +126,11 @@ class CalibrationSession:
             pass
 
     def restart_points(self):
+        """Start over / Try again: a full new start, so the headset goes back into the calibration screen,
+        stays awake (it tracks the controllers) and background removal pauses again."""
         with self.lock:
-            self._reset()
-            auto = self.active and self.mode == "auto"
-            if auto:
-                self.queue = []
-        if auto:
-            self._start_auto_loop()
+            mode = self.mode
+        self.start(mode)
 
     def _start_auto_loop(self):
         self._auto_gen = getattr(self, "_auto_gen", 0) + 1  # an older loop sees the change and stops
@@ -240,6 +243,7 @@ class CalibrationSession:
         tracker = self.core.pose_tracker
         threading.Thread(target=self._pose_recorder, args=(gen,), name="AutoCalibPoses", daemon=True).start()
         started = None
+        shown = None  # what the headset currently shows, so it's only sent when it changes
         while True:
             t0 = time.monotonic()
             with self.lock:
@@ -268,23 +272,33 @@ class CalibrationSession:
                 self.auto_kp = kp
                 if self.frame_size is None:
                     self.frame_size = (w, h)
-                if wrists and (w, h) == self.frame_size:
+                if started is None and getattr(self, "_auto_triggered", None) is not None:
+                    started = t_frame  # trigger pressed: capture starts now
+                if started is not None and wrists and (w, h) == self.frame_size:
                     self.auto_frames.append((t_frame, wrists))
-                    if started is None:
-                        started = t_frame
                 self.auto_info["seconds"] = round(t_frame - started, 1) if started else 0.0
+                self.auto_info["waiting"] = started is None
             if started and t_frame - started >= AUTO_TRACK_S:  # tracked long enough: one solve, then show it
                 with self.lock:
                     self.auto_info["message"] = "Got it. Working out where the camera is..."
                     self.auto_info["seconds"] = AUTO_TRACK_S
+                self._headset_text("Working it out...", "")
                 ok = self._auto_solve(w, h, final=True)
                 if not ok:
                     with self.lock:
                         self.auto_info["message"] = (
                             "Couldn't match your hands to the controllers. Hold both controllers, keep both arms in "
-                            "view and the headset awake, then press Start again.")
+                            "view and the headset awake, then press Try again.")
                         self.auto_info["failed"] = True
+                    self._headset_text("Calibration failed", "Couldn't track the controllers. Try again on the computer")
                 return
+            if started is None:
+                want = ("Auto Calibration", "Press the trigger to start capturing")
+            else:
+                want = (str(max(1, int(np.ceil(AUTO_TRACK_S - (t_frame - started))))), "Keep moving your hands around")
+            if want != shown:
+                shown = want
+                self._headset_text(*want)
             with self.lock:
                 self.auto_info["message"] = self._auto_guidance(kp, w, h)
             time.sleep(max(0.0, 0.05 - (time.monotonic() - t0)))
@@ -469,9 +483,11 @@ class CalibrationSession:
         from .pose_track import L_WRIST, R_WRIST
         if kp[L_WRIST][2] < 0.3 and kp[R_WRIST][2] < 0.3:
             return "I can't see your wrists. Keep both arms in view of the camera (not behind your body)."
+        if info.get("waiting", True):
+            return "Hold both controllers where the camera can see you, then press the trigger to start capturing."
         secs = info.get("seconds", 0.0)
-        return (f"Tracking... keep moving both hands around: up, down, side to side, and a step closer and back "
-                f"({secs:.0f}/{AUTO_TRACK_S:.0f} s).")
+        return (f"Capturing... keep moving both hands around: up, down, side to side, and a step closer and back "
+                f"({max(0, AUTO_TRACK_S - secs):.0f} s left).")
 
     @staticmethod
     def _auto_result_message(sol, warning):
@@ -596,8 +612,9 @@ class CalibrationSession:
             with self.lock:
                 self.saved = {
                     "ok": False,
-                    "message": f"Fit is too poor ({sol['err']:.1f} px); it wasn't saved. Press Start over and recapture.",
+                    "message": f"Fit is too poor ({sol['err']:.1f} px); it wasn't saved. Press Try again and recapture.",
                 }
+            self._headset_text("Calibration failed", "Not saved, it was too far off. Try again on the computer")
             return
         msgs, ok = [], True
         try:
@@ -607,6 +624,9 @@ class CalibrationSession:
                 msgs.append("Calibration applied and confirmed saved by the MRC+ mod.")
                 # headset: "Calibration Complete", the camera builds itself at its new spot, chime + voice
                 self._headset_overlay(self.client, "complete", ("done", "complete"))
+                good = sol["err"] < (AUTO_GOOD_ERROR if self.mode == "auto" else GOOD_ERROR) * sol["width"] / 1280.0
+                self._headset_text("Calibration Complete",
+                                   "Good calibration" if good else "Not a great fit. Try again or use Manual")
             else:
                 raise ConnectionError("the MRC+ stream isn't connected")
         except Exception as e:  # noqa: BLE001
@@ -665,6 +685,11 @@ class CalibrationSession:
 
     def _capture_on_trigger(self, pose):
         with self.lock:
+            if self.active and self.mode == "auto":  # auto: the trigger starts the 8 second capture
+                if self.phase == "capture" and self._auto_triggered is None:
+                    self._auto_triggered = time.monotonic()
+                    log.info("auto calibration: trigger pressed, capturing")
+                return
             slot = self._expected_capture_locked()
         if slot is None:
             return
@@ -687,6 +712,16 @@ class CalibrationSession:
             self._overlay_step = step
         except Exception:  # noqa: BLE001
             log.exception("calibration: headset overlay %s failed", step)
+
+    def _headset_text(self, title, subtitle=""):
+        """Change the text on the in-headset calibration screen (never fails the calibration)."""
+        client = self.client
+        if not client or not hasattr(client, "send_overlay_text"):
+            return
+        try:
+            client.send_overlay_text(title, subtitle)
+        except Exception:  # noqa: BLE001
+            log.info("calibration: couldn't update the headset text", exc_info=True)
 
     def _show_camera_model(self, client):
         if getattr(self, "_overlay_step", None) != "begin":

@@ -205,6 +205,11 @@ class MRCPlusStreamReceiver(Receiver):
     def send_overlay(self, step):
         self._send(b"MRCM" + struct.pack("<BBH", self._OVERLAY[step], 0, 0))
 
+    def send_overlay_text(self, title, subtitle=""):
+        """Replace the calibration overlay's title and subtitle in the headset (prompt, countdown, result)."""
+        data = f"{title}\n{subtitle}".encode("utf-8")[:2000]
+        self._send(b"MRCM" + struct.pack("<BBH", 12, 0, len(data)) + data)
+
     def send_sound(self, name):
         """Play assets/sounds/<name>.wav (mono 16-bit) on the headset, even while the game is muted."""
         import os
