@@ -414,7 +414,7 @@ function renderCalib() {
     const a = c.auto || {};
     setText("calib-title", "Auto calibration");
     setText("calib-distance", a.message || "Starting arm tracking…");
-    setText("calib-howto", `Hold both controllers and stand in view, then just keep moving your hands around slowly: up, down, side to side. No need to stop. Orange lines are your tracked arms. After a few seconds green circles show where MRC+ thinks the controllers are; they snap onto your hands as it learns, and it finishes by itself.`);
+    setText("calib-howto", `Hold both controllers and stand in view with your upper body visible. For 8 seconds keep moving your hands around: up, down, side to side, and take a step closer and back. Orange lines are your tracked arms. Then it works out the camera, saves it, and green circles show where it thinks the controllers are. If they don't sit on your hands, try again or use Manual.`);
     setText("calib-capture-progress", `Tracked ${Math.round(a.seconds || 0)} s · ${a.points || 0} points · ${a.coverage || 0}/${a.coverage_needed} areas of the picture` +
       (c.err != null && c.previewing ? ` · accuracy ${c.err} px` : ""));
     setText("calib-capture-msg", c.message || "");

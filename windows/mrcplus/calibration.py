@@ -306,7 +306,7 @@ TIP_PRIOR_SIGMA = 0.04                         # how far the real point may be f
 
 
 # Auto calibration: the tracked point is the wrist, which sits a few cm behind/below the controller's origin
-WRIST_PRIOR_UNITY = np.array([0.0, -0.03, -0.08])
+WRIST_PRIOR_UNITY = np.array([0.0, -0.02, -0.04])  # tracked point = palm centre, just behind/below the grip
 WRIST_PRIOR_SIGMA = 0.10
 
 

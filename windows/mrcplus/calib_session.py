@@ -36,10 +36,9 @@ AUTO_MIN_POINTS = 40
 AUTO_MIN_CELLS = 4           # of the 3x3 grid over the picture
 AUTO_MIN_DEPTH_RATIO = 1.15  # furthest / nearest point
 AUTO_GOOD_ERROR = 18.0       # px RMS at 1280 wide (best 90%; wrist detection is noisier than a crosshair)
-AUTO_FIRST_SOLVE_S = 6.0     # track this long before the first solve
-AUTO_RESOLVE_S = 2.0         # then re-solve this often until it's good
-AUTO_MAX_FRAMES = 600        # newest tracked frames used (~75 s)
-AUTO_MAX_POINTS = 150        # points in the full solve (evenly thinned)
+AUTO_TRACK_S = 8.0           # track this long, then solve once and show the result
+AUTO_MAX_FRAMES = 600        # tracked frames used
+AUTO_MAX_POINTS = 300        # points in the full solve (evenly thinned)
 AUTO_DELAYS = np.arange(-0.1, 0.41, 0.025)  # camera-vs-controller delays tried (s)
 
 
@@ -240,7 +239,7 @@ class CalibrationSession:
             self.core.pose_tracker = PoseTracker()
         tracker = self.core.pose_tracker
         threading.Thread(target=self._pose_recorder, args=(gen,), name="AutoCalibPoses", daemon=True).start()
-        started, last_solve = None, 0.0
+        started = None
         while True:
             t0 = time.monotonic()
             with self.lock:
@@ -274,12 +273,21 @@ class CalibrationSession:
                     if started is None:
                         started = t_frame
                 self.auto_info["seconds"] = round(t_frame - started, 1) if started else 0.0
-            if started and t_frame - started >= AUTO_FIRST_SOLVE_S and t_frame - last_solve >= AUTO_RESOLVE_S:
-                last_solve = t_frame
-                self._auto_solve(w, h)
+            if started and t_frame - started >= AUTO_TRACK_S:  # tracked long enough: one solve, then show it
+                with self.lock:
+                    self.auto_info["message"] = "Got it. Working out where the camera is..."
+                    self.auto_info["seconds"] = AUTO_TRACK_S
+                ok = self._auto_solve(w, h, final=True)
+                if not ok:
+                    with self.lock:
+                        self.auto_info["message"] = (
+                            "Couldn't match your hands to the controllers. Hold both controllers, keep both arms in "
+                            "view and the headset awake, then press Start again.")
+                        self.auto_info["failed"] = True
+                return
             with self.lock:
                 self.auto_info["message"] = self._auto_guidance(kp, w, h)
-            time.sleep(max(0.0, 0.1 - (time.monotonic() - t0)))
+            time.sleep(max(0.0, 0.05 - (time.monotonic() - t0)))
 
     def _pose_recorder(self, gen):
         """Record every controller pose the headset sends (20 per second), for interpolation by time."""
@@ -352,13 +360,16 @@ class CalibrationSession:
         proj, _ = cv2.projectPoints(obj, rvec, tvec, K, None)
         return float(np.median(np.linalg.norm(proj.reshape(-1, 2) - img, axis=1)))
 
-    def _auto_solve(self, w, h):
+    def _auto_solve(self, w, h, final=False):
+        """Solve from everything tracked so far. final=True saves and shows the result whatever its accuracy.
+        Returns True if there was a result."""
         with self.lock:
             frames = list(self.auto_frames)[-AUTO_MAX_FRAMES:]
             hist = list(self.pose_hist)
             hyp = self.auto_hyp
         if len(hist) < 10 or len(frames) < 10:
-            return
+            log.info("auto calibration: too little data (%d controller poses, %d tracked frames)", len(hist), len(frames))
+            return False
         hfov = (self.core.phone_info() or {}).get("hfov")
         # 1) find left/right, mirror and the camera delay with a fast robust check
         best = None
@@ -371,7 +382,8 @@ class CalibrationSession:
         if best is None or not np.isfinite(best[0]):
             with self.lock:
                 self.auto_info["status"] = "no_fit"
-            return
+            log.info("auto calibration: nothing lined up")
+            return False
         _, swap, mirror, off = best
         # 2) full solve (camera, lens, wrist offset per hand) with the winning guess
         poses, pixels, groups = self._auto_build(frames, hist, swap, mirror, off, w, max_points=AUTO_MAX_POINTS)
@@ -381,9 +393,9 @@ class CalibrationSession:
                                    huber=20.0 * w / 1280.0)
         except (cv2.error, ValueError, np.linalg.LinAlgError):
             log.exception("auto calibration solve failed")
-            return
+            return False
         if not sol or not np.isfinite(sol["err"]):
-            return
+            return False
         # drop detections far off from the rest (motion blur, the tracker jumping to the wrong arm) and re-fit
         res = sol["residuals"]
         keep = res < max(3.0 * float(np.median(res)), 15.0 * w / 1280.0)
@@ -400,18 +412,14 @@ class CalibrationSession:
             except (cv2.error, ValueError, np.linalg.LinAlgError):
                 log.exception("auto calibration re-fit failed")
         sol["inliers"] = float(keep.mean())
-        if sol["inliers"] < 0.6:  # most of the tracking disagrees: don't trust it
-            sol["err"] = max(sol["err"], 99.0)
-        # sanity: the controllers must really move, and no real camera has a lens this narrow or wide
+        # sanity (reported with the result): the controllers must really move, and no real lens is this odd
         pos = np.array([np.asarray(p[0], float) for p in poses])
         move = float(np.linalg.norm(np.ptp(pos, axis=0))) if len(pos) else 0.0
         warning = ""
         if move < 0.25:
             warning = "still_controllers"
-            sol["err"] = max(sol["err"], 99.0)
-        elif not 25.0 <= sol["hfov"] <= 130.0:
+        elif not 25.0 <= sol["hfov"] <= 130.0 or sol["inliers"] < 0.6:
             warning = "bad_lens"
-            sol["err"] = max(sol["err"], 99.0)
         sol["mirrored"], sol["swap"], sol["delay"] = mirror, swap, off
         sol["uv"], sol["groups"] = np.asarray(pixels), np.asarray(groups)
         log.info("auto calibration: %d points, err %.1f px, delay %.0f ms, swap=%s mirror=%s, hfov %.1f, "
@@ -423,7 +431,10 @@ class CalibrationSession:
                 self.auto_hyp = (swap, mirror, off)  # settled: later solves only refine the delay
             self.preview = sol
             self.last_attempt = sol
-            self._auto_check_done_locked(sol, w, h)
+            if final:
+                self.auto_info["message"] = self._auto_result_message(sol, warning)
+            self._auto_check_done_locked(sol, w, h, force=final)
+        return True
 
     def _auto_coverage(self, sol, w, h):
         uv = sol["uv"]
@@ -434,13 +445,13 @@ class CalibrationSession:
         ratio = float(d.max() / max(d.min(), 1e-3)) if len(d) else 1.0
         return cells, ratio
 
-    def _auto_check_done_locked(self, sol, w, h):
+    def _auto_check_done_locked(self, sol, w, h, force=False):
         cells, ratio = self._auto_coverage(sol, w, h)
         good = AUTO_GOOD_ERROR * w / 1280.0
         self.auto_info.update(points=int(len(sol["uv"])), coverage=len(cells), depth_ratio=round(ratio, 2),
                               cells=sorted(cells))
-        if len(sol["uv"]) < AUTO_MIN_POINTS or len(cells) < AUTO_MIN_CELLS or ratio < AUTO_MIN_DEPTH_RATIO \
-                or sol["err"] >= good:
+        if not force and (len(sol["uv"]) < AUTO_MIN_POINTS or len(cells) < AUTO_MIN_CELLS
+                          or ratio < AUTO_MIN_DEPTH_RATIO or sol["err"] >= good):
             return
         self.solution = sol
         self.raw = (np.zeros(3), np.array([0.0, 0.0, 0.0, 1.0]))
@@ -459,21 +470,20 @@ class CalibrationSession:
         if kp[L_WRIST][2] < 0.3 and kp[R_WRIST][2] < 0.3:
             return "I can't see your wrists. Keep both arms in view of the camera (not behind your body)."
         secs = info.get("seconds", 0.0)
-        if self.preview is None:
-            if secs < AUTO_FIRST_SOLVE_S:
-                return f"Tracking... keep moving both hands around slowly ({secs:.0f}/{AUTO_FIRST_SOLVE_S:.0f} s)."
-            return "Lining up... keep moving. Make sure you're holding both controllers and both arms are visible."
-        if info.get("warning") == "still_controllers":
-            return ("The controllers are hardly moving in the headset's tracking. Hold both controllers (not just "
-                    "your hands), keep the headset on or awake, and move them around.")
-        if info.get("warning") == "bad_lens":
-            return ("This isn't lining up. Keep both controllers in your hands, stand 1.5-3 m from the camera with "
-                    "your whole upper body in view, and move your hands around.")
-        if info.get("coverage", 0) < AUTO_MIN_CELLS:
-            return "Move your hands wider: up high, down low and out to both sides."
-        if info.get("depth_ratio", 1.0) < AUTO_MIN_DEPTH_RATIO:
-            return "Take a step towards the camera and back again while moving your hands."
-        return "Almost there. Keep moving slowly; the green circles should sit on your hands."
+        return (f"Tracking... keep moving both hands around: up, down, side to side, and a step closer and back "
+                f"({secs:.0f}/{AUTO_TRACK_S:.0f} s).")
+
+    @staticmethod
+    def _auto_result_message(sol, warning):
+        if warning == "still_controllers":
+            return ("Done, but the controllers hardly moved in the headset's tracking, so this is probably off. "
+                    "Hold both controllers with the headset awake and try again, or use Manual.")
+        if warning == "bad_lens":
+            return "Done, but it didn't line up well. Try again (whole upper body in view), or use Manual."
+        if sol["err"] >= AUTO_GOOD_ERROR * sol["width"] / 1280.0:
+            return (f"Done (accuracy {sol['err']:.0f} px, not great). Check the green circles on your hands; "
+                    f"if they're off, try again or use Manual.")
+        return f"Done (accuracy {sol['err']:.0f} px). The green circles should follow your hands."
 
     def _capture(self, slot, pose):
         with self.lock:
